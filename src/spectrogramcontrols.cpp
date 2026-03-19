@@ -69,6 +69,9 @@ SpectrogramControls::SpectrogramControls(const QString & title, QWidget * parent
     scalesCheckBox->setCheckState(Qt::Checked);
     layout->addRow(new QLabel(tr("Scales:")), scalesCheckBox);
 
+    kineticPanningCheckBox = new QCheckBox(widget);
+    layout->addRow(new QLabel(tr("Kinetic panning:")), kineticPanningCheckBox);
+
     // Time selection settings
     layout->addRow(new QLabel()); // TODO: find a better way to add an empty row?
     layout->addRow(new QLabel(tr("<b>Time selection</b>")));
@@ -111,6 +114,7 @@ SpectrogramControls::SpectrogramControls(const QString & title, QWidget * parent
     connect(cursorsCheckBox, &QCheckBox::stateChanged, this, &SpectrogramControls::cursorsStateChanged);
     connect(powerMinSlider, &QSlider::valueChanged, this, &SpectrogramControls::powerMinChanged);
     connect(powerMaxSlider, &QSlider::valueChanged, this, &SpectrogramControls::powerMaxChanged);
+    connect(kineticPanningCheckBox, &QCheckBox::toggled, this, &SpectrogramControls::kineticPanningChanged);
 }
 
 void SpectrogramControls::clearCursorLabels()
@@ -146,6 +150,7 @@ void SpectrogramControls::setDefaults()
     powerMaxSlider->setValue(settings.value("PowerMax", 0).toInt());
     powerMinSlider->setValue(settings.value("PowerMin", -100).toInt());
     zoomLevelSlider->setValue(settings.value("ZoomLevel", 0).toInt());
+    kineticPanningCheckBox->setChecked(settings.value("KineticPanningEnabled", true).toBool());
 }
 
 void SpectrogramControls::fftOrZoomChanged(void)
@@ -179,6 +184,12 @@ void SpectrogramControls::powerMaxChanged(int value)
 {
     QSettings settings;
     settings.setValue("PowerMax", value);
+}
+
+void SpectrogramControls::kineticPanningChanged(bool enabled)
+{
+    QSettings settings;
+    settings.setValue("KineticPanningEnabled", enabled);
 }
 
 void SpectrogramControls::fileOpenButtonClicked()

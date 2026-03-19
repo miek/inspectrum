@@ -51,6 +51,7 @@ private slots:
     void zoomLevelChanged(int value);
     void powerMinChanged(int value);
     void powerMaxChanged(int value);
+    void kineticPanningChanged(bool enabled);
     void fileOpenButtonClicked();
     void cursorsStateChanged(int state);
 
@@ -73,6 +74,7 @@ public:
     QLabel *periodLabel;
     QLabel *symbolRateLabel;
     QLabel *symbolPeriodLabel;
+    QCheckBox *kineticPanningCheckBox;
     QCheckBox *scalesCheckBox;
     QCheckBox *annosCheckBox;
     QCheckBox *commentsCheckBox;

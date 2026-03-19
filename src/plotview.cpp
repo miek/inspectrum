@@ -18,6 +18,7 @@
  */
 
 #include "plotview.h"
+#include <cmath>
 #include <iostream>
 #include <fstream>
 #include <QtGlobal>
@@ -36,6 +37,16 @@
 #include <QToolTip>
 #include <QVBoxLayout>
 #include "plots.h"
+
+namespace {
+
+constexpr int KineticPanningIntervalMs = 16;
+constexpr qreal KineticPanningDeceleration = 0.006;
+constexpr qreal KineticPanningStartSpeed = 0.05;
+constexpr qreal KineticPanningStopSpeed = 0.02;
+constexpr qint64 KineticPanningMaxReleaseAgeMs = 120;
+
+}
 
 PlotView::PlotView(InputSource *input) : cursors(this), viewRange({0, 0})
 {
@@ -56,6 +67,10 @@ PlotView::PlotView(InputSource *input) : cursors(this), viewRange({0, 0})
 
     addPlot(spectrogramPlot);
 
+    kineticPanningTimer.setInterval(KineticPanningIntervalMs);
+    kineticPanningTimer.setTimerType(Qt::PreciseTimer);
+    connect(&kineticPanningTimer, &QTimer::timeout, this, &PlotView::continueKineticPanning);
+
     mainSampleSource->subscribe(this);
 }
 
@@ -65,10 +80,46 @@ void PlotView::addPlot(Plot *plot)
     connect(plot, &Plot::repaint, this, &PlotView::repaint);
 }
 
+void PlotView::mousePressEvent(QMouseEvent *event)
+{
+    stopKineticPanning();
+
+    handDragTracking = event->button() == Qt::LeftButton;
+    handDragMoved = false;
+    lastHandDragMotionTimeMs = 0;
+    if (handDragTracking) {
+        handDragElapsedTimer.start();
+    } else {
+        handDragElapsedTimer.invalidate();
+    }
+
+    QGraphicsView::mousePressEvent(event);
+}
+
 void PlotView::mouseMoveEvent(QMouseEvent *event)
 {
     updateAnnotationTooltip(event);
+    auto previousScrollPosition = scrollPosition();
     QGraphicsView::mouseMoveEvent(event);
+
+    if (handDragTracking && (event->buttons() & Qt::LeftButton)) {
+        auto currentScrollPosition = scrollPosition();
+        auto scrollDelta = currentScrollPosition - previousScrollPosition;
+        if (!scrollDelta.isNull()) {
+            qint64 elapsedMs = handDragElapsedTimer.isValid() ? handDragElapsedTimer.elapsed() : 0;
+            qint64 deltaMs = elapsedMs - lastHandDragMotionTimeMs;
+            if (deltaMs <= 0) {
+                deltaMs = 1;
+            }
+
+            handDragVelocity = QPointF(
+                scrollDelta.x() / qreal(deltaMs),
+                scrollDelta.y() / qreal(deltaMs)
+            );
+            lastHandDragMotionTimeMs = elapsedMs;
+            handDragMoved = true;
+        }
+    }
 }
 
 void PlotView::mouseReleaseEvent(QMouseEvent *event)
@@ -77,6 +128,31 @@ void PlotView::mouseReleaseEvent(QMouseEvent *event)
     // hovering over an annotation.
     updateAnnotationTooltip(event);
     QGraphicsView::mouseReleaseEvent(event);
+
+    if (handDragTracking && event->button() == Qt::LeftButton) {
+        bool startKineticPanning = false;
+        if (kineticPanningEnabled && handDragMoved && lastHandDragMotionTimeMs > 0) {
+            qint64 motionAgeMs = handDragElapsedTimer.elapsed() - lastHandDragMotionTimeMs;
+            qreal speed = std::hypot(handDragVelocity.x(), handDragVelocity.y());
+            startKineticPanning = motionAgeMs <= KineticPanningMaxReleaseAgeMs
+                && speed >= KineticPanningStartSpeed;
+        }
+
+        handDragTracking = false;
+        handDragMoved = false;
+        lastHandDragMotionTimeMs = 0;
+
+        if (startKineticPanning) {
+            kineticPanningAccumulator = QPointF();
+            handDragElapsedTimer.restart();
+            QToolTip::hideText();
+            kineticPanningTimer.start();
+        } else {
+            handDragVelocity = QPointF();
+            kineticPanningAccumulator = QPointF();
+            handDragElapsedTimer.invalidate();
+        }
+    }
 }
 
 void PlotView::updateAnnotationTooltip(QMouseEvent *event)
@@ -104,6 +180,8 @@ void PlotView::updateAnnotationTooltip(QMouseEvent *event)
 
 void PlotView::contextMenuEvent(QContextMenuEvent * event)
 {
+    stopKineticPanning();
+
     QMenu menu;
 
     // Get selected plot
@@ -223,7 +301,20 @@ void PlotView::enableCursors(bool enabled)
     viewport()->update();
 }
 
+void PlotView::enableKineticPanning(bool enabled)
+{
+    kineticPanningEnabled = enabled;
+    if (!enabled) {
+        stopKineticPanning();
+    }
+}
+
 bool PlotView::viewportEvent(QEvent *event) {
+    if (event->type() == QEvent::MouseButtonPress ||
+        event->type() == QEvent::Wheel) {
+        stopKineticPanning();
+    }
+
     // Handle wheel events for zooming (before the parent's handler to stop normal scrolling)
     if (event->type() == QEvent::Wheel) {
         QWheelEvent *wheelEvent = (QWheelEvent*)event;
@@ -603,6 +694,70 @@ void PlotView::showEvent(QShowEvent *event)
     // Intentionally left blank. See #171
 }
 
+void PlotView::continueKineticPanning()
+{
+    if (!handDragElapsedTimer.isValid()) {
+        stopKineticPanning();
+        return;
+    }
+
+    qint64 deltaMs = handDragElapsedTimer.restart();
+    if (deltaMs <= 0) {
+        return;
+    }
+
+    qreal speed = std::hypot(handDragVelocity.x(), handDragVelocity.y());
+    if (speed < KineticPanningStopSpeed) {
+        stopKineticPanning();
+        return;
+    }
+
+    qreal newSpeed = std::max<qreal>(0.0, speed - KineticPanningDeceleration * deltaMs);
+    qreal averageVelocityScale = (speed + newSpeed) / (2.0 * speed);
+    kineticPanningAccumulator += QPointF(
+        handDragVelocity.x() * averageVelocityScale * deltaMs,
+        handDragVelocity.y() * averageVelocityScale * deltaMs
+    );
+
+    QPoint step(
+        static_cast<int>(kineticPanningAccumulator.x()),
+        static_cast<int>(kineticPanningAccumulator.y())
+    );
+
+    if (!step.isNull()) {
+        QToolTip::hideText();
+
+        auto before = scrollPosition();
+        horizontalScrollBar()->setValue(before.x() + step.x());
+        verticalScrollBar()->setValue(before.y() + step.y());
+        auto after = scrollPosition();
+        auto applied = after - before;
+
+        kineticPanningAccumulator -= QPointF(applied);
+
+        if (applied.x() != step.x()) {
+            handDragVelocity.setX(0.0);
+            kineticPanningAccumulator.setX(0.0);
+        }
+        if (applied.y() != step.y()) {
+            handDragVelocity.setY(0.0);
+            kineticPanningAccumulator.setY(0.0);
+        }
+    }
+
+    if (newSpeed <= 0.0) {
+        stopKineticPanning();
+        return;
+    }
+
+    qreal scale = newSpeed / speed;
+    handDragVelocity = QPointF(handDragVelocity.x() * scale, handDragVelocity.y() * scale);
+
+    if (std::hypot(handDragVelocity.x(), handDragVelocity.y()) < KineticPanningStopSpeed) {
+        stopKineticPanning();
+    }
+}
+
 void PlotView::updateViewRange(bool reCenter)
 {
     // Update current view
@@ -684,4 +839,20 @@ int PlotView::sampleToColumn(size_t sample)
 size_t PlotView::columnToSample(int col)
 {
     return col * samplesPerColumn();
+}
+
+QPoint PlotView::scrollPosition() const
+{
+    return QPoint(horizontalScrollBar()->value(), verticalScrollBar()->value());
+}
+
+void PlotView::stopKineticPanning()
+{
+    kineticPanningTimer.stop();
+    handDragTracking = false;
+    handDragMoved = false;
+    handDragVelocity = QPointF();
+    kineticPanningAccumulator = QPointF();
+    lastHandDragMotionTimeMs = 0;
+    handDragElapsedTimer.invalidate();
 }
