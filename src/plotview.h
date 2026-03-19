@@ -19,8 +19,11 @@
 
 #pragma once
 
+#include <QElapsedTimer>
 #include <QGraphicsView>
 #include <QPaintEvent>
+#include <QPointF>
+#include <QTimer>
 
 #include "cursors.h"
 #include "inputsource.h"
@@ -45,6 +48,7 @@ signals:
 public slots:
     void cursorsMoved();
     void enableCursors(bool enabled);
+    void enableKineticPanning(bool enabled);
     void enableScales(bool enabled);
     void enableAnnotations(bool enabled);
     void enableAnnotationCommentsTooltips(bool enabled);
@@ -56,6 +60,7 @@ public slots:
     void setPowerMax(int power);
 
 protected:
+    void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void contextMenuEvent(QContextMenuEvent * event) override;
@@ -71,19 +76,27 @@ private:
     SpectrogramPlot *spectrogramPlot = nullptr;
     std::vector<std::unique_ptr<Plot>> plots;
     range_t<size_t> viewRange;
-    range_t<size_t> selectedSamples;
-    int zoomPos;
-    size_t zoomSample;
+    range_t<size_t> selectedSamples = {0, 0};
+    int zoomPos = 0;
+    size_t zoomSample = 0;
 
     int fftSize = 1024;
     int zoomLevel = 1;
-    int powerMin;
-    int powerMax;
-    bool cursorsEnabled;
+    int powerMin = 0;
+    int powerMax = 0;
+    bool cursorsEnabled = false;
+    bool kineticPanningEnabled = false;
     double sampleRate = 0.0;
-    bool timeScaleEnabled;
+    bool timeScaleEnabled = false;
     int scrollZoomStepsAccumulated = 0;
-    bool annotationCommentsEnabled;
+    bool annotationCommentsEnabled = false;
+    bool handDragTracking = false;
+    bool handDragMoved = false;
+    QPointF handDragVelocity;
+    QPointF kineticPanningAccumulator;
+    QTimer kineticPanningTimer;
+    QElapsedTimer handDragElapsedTimer;
+    qint64 lastHandDragMotionTimeMs = 0;
 
     void addPlot(Plot *plot);
     void emitTimeSelection();
@@ -96,6 +109,9 @@ private:
     void updateView(bool reCenter = false, bool expanding = false);
     void paintTimeScale(QPainter &painter, QRect &rect, range_t<size_t> sampleRange);
     void updateAnnotationTooltip(QMouseEvent *event);
+    void continueKineticPanning();
+    QPoint scrollPosition() const;
+    void stopKineticPanning();
 
     int sampleToColumn(size_t sample);
     size_t columnToSample(int col);
