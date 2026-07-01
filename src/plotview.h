@@ -41,6 +41,7 @@ signals:
     void timeSelectionChanged(float time);
     void zoomIn();
     void zoomOut();
+    void statusMessage(const QString &message);
 
 public slots:
     void cursorsMoved();
@@ -97,6 +98,7 @@ private:
     void updateView(bool reCenter = false, bool expanding = false);
     void paintTimeScale(QPainter &painter, QRect &rect, range_t<size_t> sampleRange);
     void updateAnnotationTooltip(QMouseEvent *event);
+    void updateStatusReadout(QMouseEvent *event);
 
     int sampleToColumn(size_t sample);
     size_t columnToSample(int col);

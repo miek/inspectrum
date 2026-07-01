@@ -77,6 +77,8 @@ public:
     bool isAnnotationsEnabled();
     QString *mouseAnnotationComment(const QMouseEvent *event);
 
+    bool getMouseFrequencyPower(int localY, size_t sample, double &frequency, float &power);
+
 public slots:
     void setFFTSize(int size);
     void setPowerMax(int power);
