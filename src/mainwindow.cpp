@@ -63,6 +63,10 @@ MainWindow::MainWindow()
     connect(plots, &PlotView::timeSelectionChanged, dock, &SpectrogramControls::timeSelectionChanged);
     connect(plots, &PlotView::zoomIn, dock, &SpectrogramControls::zoomIn);
     connect(plots, &PlotView::zoomOut, dock, &SpectrogramControls::zoomOut);
+    connect(plots, &PlotView::setSymbolCount, dock->cursorSymbolsSpinBox, [spinBox = dock->cursorSymbolsSpinBox](int symbols) {
+        QSignalBlocker blocker(spinBox);
+        spinBox->setValue(symbols);
+    });
     connect(plots, &PlotView::statusMessage, this, [this](const QString &message) {
         if (message.isEmpty())
             statusBar()->clearMessage();

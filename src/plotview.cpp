@@ -37,6 +37,11 @@
 #include <QToolTip>
 #include <QVBoxLayout>
 #include "plots.h"
+#include "compute/autocorrelationcomputation.h"
+#include "compute/bandwidthcomputation.h"
+#include "compute/centerfrequencycomputation.h"
+#include "compute/powercomputation.h"
+#include "compute/symbolratecomputation.h"
 
 PlotView::PlotView(InputSource *input) : cursors(this), viewRange({0, 0})
 {
@@ -118,17 +123,30 @@ void PlotView::updateStatusReadout(QMouseEvent *event)
     double frequency;
     float power;
     if (!spectrogramPlot->getMouseFrequencyPower(localY, sample, frequency, power)) {
-        emit statusMessage(QString());
+        statusReadout.clear();
+        updateStatusMessage();
         return;
     }
 
     QString powerText = std::isinf(power) ? QStringLiteral("—")
                                           : QString::asprintf("%.1f dBFS", power);
 
-    emit statusMessage(QStringLiteral("Time: %1  Freq: %2  Power: %3")
-                           .arg(formatTime(time), -13)
-                           .arg(formatFrequency(frequency), -16)
-                           .arg(powerText, -11));
+    statusReadout = QStringLiteral("Time: %1  Freq: %2  Power: %3")
+                        .arg(formatTime(time), -13)
+                        .arg(formatFrequency(frequency), -16)
+                        .arg(powerText, -11);
+    updateStatusMessage();
+}
+
+void PlotView::updateStatusMessage()
+{
+    QString message = statusReadout;
+    if (!computeResult.isEmpty()) {
+        if (!message.isEmpty())
+            message += QStringLiteral("  ");
+        message += computeResult;
+    }
+    emit statusMessage(message);
 }
 
 void PlotView::mouseReleaseEvent(QMouseEvent *event)
@@ -223,6 +241,28 @@ void PlotView::contextMenuEvent(QContextMenuEvent * event)
     extractClipboard->setEnabled(cursorsEnabled && (src->sampleType() == typeid(float)));
     extractMenu->addAction(extractClipboard);
 
+    // Add submenu for computations on the cursor selection
+    QMenu *computeMenu = menu.addMenu("Compute");
+    bool haveSelection = cursorsEnabled && (selectedSamples.length() > 0);
+    std::vector<std::shared_ptr<Computation>> computations = {
+        std::make_shared<SymbolRateComputation>(src, selectedSamples, mainSampleSource->rate()),
+        std::make_shared<CenterFrequencyComputation>(src, selectedSamples, mainSampleSource->rate()),
+        std::make_shared<PowerComputation>(src, selectedSamples, mainSampleSource->rate()),
+        std::make_shared<AutocorrelationComputation>(src, selectedSamples, mainSampleSource->rate()),
+        std::make_shared<BandwidthComputation>(src, selectedSamples, mainSampleSource->rate()),
+    };
+    for (auto computation : computations) {
+        auto action = new QAction(computation->name(), computeMenu);
+        connect(
+            action, &QAction::triggered,
+            this, [=]() {
+                runComputation(computation);
+            }
+        );
+        action->setEnabled(haveSelection && computation->canProcess());
+        computeMenu->addAction(action);
+    }
+
     // Add action to export the selected samples into a file
     auto save = new QAction("Export samples to file...", &menu);
     connect(
@@ -261,6 +301,9 @@ void PlotView::cursorsMoved()
         columnToSample(horizontalScrollBar()->value() + cursors.selection().maximum)
     };
 
+    computeResult.clear();
+    updateStatusMessage();
+
     emitTimeSelection();
     viewport()->update();
 }
@@ -272,9 +315,29 @@ void PlotView::emitTimeSelection()
     emit timeSelectionChanged(selectionTime);
 }
 
+void PlotView::runComputation(std::shared_ptr<Computation> computation)
+{
+    auto result = computation->process();
+
+    if (result.result && dynamic_cast<SymbolRateComputation *>(computation.get())) {
+        double seconds = selectedSamples.length() / mainSampleSource->rate();
+        int symbols = std::max(1, (int)std::lround(*result.result * seconds));
+        cursors.setSegments(symbols);
+        updateView();
+        emit setSymbolCount(symbols);
+        emitTimeSelection();
+    }
+    if (!result.statusMessage.isEmpty()) {
+        computeResult = result.statusMessage;
+        updateStatusMessage();
+    }
+}
+
 void PlotView::enableCursors(bool enabled)
 {
     cursorsEnabled = enabled;
+    computeResult.clear();
+    updateStatusMessage();
     if (enabled) {
         int margin = viewport()->rect().width() / 3;
         cursors.setSelection({viewport()->rect().left() + margin, viewport()->rect().right() - margin});

@@ -22,6 +22,7 @@
 #include <QGraphicsView>
 #include <QPaintEvent>
 
+#include "compute/computation.h"
 #include "cursors.h"
 #include "inputsource.h"
 #include "plot.h"
@@ -42,6 +43,7 @@ signals:
     void zoomIn();
     void zoomOut();
     void statusMessage(const QString &message);
+    void setSymbolCount(int symbols);
 
 public slots:
     void cursorsMoved();
@@ -87,8 +89,13 @@ private:
     int scrollZoomStepsAccumulated = 0;
     bool annotationCommentsEnabled;
 
+    QString statusReadout;
+    QString computeResult;
+
     void addPlot(Plot *plot);
     void emitTimeSelection();
+    void runComputation(std::shared_ptr<Computation> computation);
+    void updateStatusMessage();
     void extractSymbols(std::shared_ptr<AbstractSampleSource> src, bool toClipboard);
     void exportSamples(std::shared_ptr<AbstractSampleSource> src);
     template<typename SOURCETYPE> void exportSamples(std::shared_ptr<AbstractSampleSource> src);
