@@ -55,7 +55,13 @@ SpectrogramControls::SpectrogramControls(const QString & title, QWidget * parent
     zoomLevelSlider->setRange(0, 10);
     zoomLevelSlider->setPageStep(1);
 
-    layout->addRow(new QLabel(tr("Zoom:")), zoomLevelSlider);
+    layout->addRow(new QLabel(tr("Time zoom:")), zoomLevelSlider);
+
+    freqZoomLevelSlider = new QSlider(Qt::Horizontal, widget);
+    freqZoomLevelSlider->setRange(1, 16);
+    freqZoomLevelSlider->setPageStep(1);
+
+    layout->addRow(new QLabel(tr("Freq zoom:")), freqZoomLevelSlider);
 
     powerMaxSlider = new QSlider(Qt::Horizontal, widget);
     powerMaxSlider->setRange(-140, 10);
@@ -107,6 +113,7 @@ SpectrogramControls::SpectrogramControls(const QString & title, QWidget * parent
 
     connect(fftSizeSlider, &QSlider::valueChanged, this, &SpectrogramControls::fftSizeChanged);
     connect(zoomLevelSlider, &QSlider::valueChanged, this, &SpectrogramControls::zoomLevelChanged);
+    connect(freqZoomLevelSlider, &QSlider::valueChanged, this, &SpectrogramControls::freqZoomLevelChanged);
     connect(fileOpenButton, &QPushButton::clicked, this, &SpectrogramControls::fileOpenButtonClicked);
     connect(cursorsCheckBox, &QCheckBox::stateChanged, this, &SpectrogramControls::cursorsStateChanged);
     connect(powerMinSlider, &QSlider::valueChanged, this, &SpectrogramControls::powerMinChanged);
@@ -146,6 +153,7 @@ void SpectrogramControls::setDefaults()
     powerMaxSlider->setValue(settings.value("PowerMax", 0).toInt());
     powerMinSlider->setValue(settings.value("PowerMin", -100).toInt());
     zoomLevelSlider->setValue(settings.value("ZoomLevel", 0).toInt());
+    freqZoomLevelSlider->setValue(settings.value("FreqZoomLevel", 1).toInt());
 }
 
 void SpectrogramControls::fftOrZoomChanged(void)
@@ -167,6 +175,12 @@ void SpectrogramControls::zoomLevelChanged(int value)
     QSettings settings;
     settings.setValue("ZoomLevel", value);
     fftOrZoomChanged();
+}
+
+void SpectrogramControls::freqZoomLevelChanged(int value)
+{
+    QSettings settings;
+    settings.setValue("FreqZoomLevel", value);
 }
 
 void SpectrogramControls::powerMinChanged(int value)

@@ -52,6 +52,7 @@ public slots:
     void repaint();
     void setCursorSegments(int segments);
     void setFFTAndZoom(int fftSize, int zoomLevel);
+    void setFrequencyZoom(int zoomLevel);
     void setPowerMin(int power);
     void setPowerMax(int power);
 
