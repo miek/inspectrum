@@ -472,6 +472,14 @@ void PlotView::setFFTAndZoom(int size, int zoom)
     updateView(true, samplesPerColumn() < oldSamplesPerColumn);
 }
 
+void PlotView::setFrequencyZoom(int zoomLevel)
+{
+    if (spectrogramPlot != nullptr)
+        spectrogramPlot->setFrequencyZoomLevel(zoomLevel);
+
+    updateView();
+}
+
 void PlotView::setPowerMin(int power)
 {
     powerMin = power;

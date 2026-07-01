@@ -35,6 +35,7 @@
 
 SpectrogramPlot::SpectrogramPlot(std::shared_ptr<SampleSource<std::complex<float>>> src) : Plot(src), inputSource(src), fftSize(512), tuner(fftSize, this)
 {
+    freqZoomLevel = 1;
     setFFTSize(fftSize);
     zoomLevel = 1;
     powerMax = 0.0f;
@@ -229,15 +230,20 @@ void SpectrogramPlot::paintMid(QPainter &painter, QRect &rect, range_t<size_t> s
     size_t tileID = sampleRange.minimum - sampleOffset;
     int xoffset = sampleOffset / getStride();
 
+    // Source tiles hold the raw FFT bins (spectrogramHeight() rows); the
+    // destination is height() tall, so drawPixmap scales vertically by the
+    // frequency zoom level.
+    int srcHeight = spectrogramHeight();
+
     // Paint first (possibly partial) tile
-    painter.drawPixmap(QRect(rect.left(), rect.y(), linesPerTile() - xoffset, height()), *getPixmapTile(tileID), QRect(xoffset, 0, linesPerTile() - xoffset, height()));
+    painter.drawPixmap(QRect(rect.left(), rect.y(), linesPerTile() - xoffset, height()), *getPixmapTile(tileID), QRect(xoffset, 0, linesPerTile() - xoffset, srcHeight));
     tileID += getStride() * linesPerTile();
 
     // Paint remaining tiles
     for (int x = linesPerTile() - xoffset; x < rect.right(); x += linesPerTile()) {
         // TODO: don't draw past rect.right()
         // TODO: handle partial final tile
-        painter.drawPixmap(QRect(x, rect.y(), linesPerTile(), height()), *getPixmapTile(tileID), QRect(0, 0, linesPerTile(), height()));
+        painter.drawPixmap(QRect(x, rect.y(), linesPerTile(), height()), *getPixmapTile(tileID), QRect(0, 0, linesPerTile(), srcHeight));
         tileID += getStride() * linesPerTile();
     }
 }
@@ -329,13 +335,14 @@ int SpectrogramPlot::getStride()
 
 float SpectrogramPlot::getTunerPhaseInc()
 {
-    auto freq = 0.5f - tuner.centre() / (float)fftSize;
+    // Convert zoomed display size to FFT bins
+    auto freq = 0.5f - tuner.centre() / (freqZoomLevel * (float)fftSize);
     return freq * Tau;
 }
 
 std::vector<float> SpectrogramPlot::getTunerTaps()
 {
-    float cutoff = tuner.deviation() / (float)fftSize;
+    float cutoff = tuner.deviation() / (freqZoomLevel * (float)fftSize);
     float gain = pow(10.0f, powerMax / -10.0f);
     auto atten = 60.0f;
     auto len = estimate_req_filter_len(std::min(cutoff, 0.05f), atten);
@@ -381,11 +388,7 @@ void SpectrogramPlot::setFFTSize(int size)
         window[i] = 0.5f * (1.0f - cos(Tau * i / (fftSize - 1)));
     }
 
-    if (inputSource->realSignal()) {
-        setHeight(fftSize/2);
-    } else {
-        setHeight(fftSize);
-    }
+    setHeight(spectrogramHeight() * freqZoomLevel);
     auto dev = tuner.deviation();
     auto centre = tuner.centre();
     tuner.setHeight(height());
@@ -409,6 +412,29 @@ void SpectrogramPlot::setPowerMin(int power)
 void SpectrogramPlot::setZoomLevel(int zoom)
 {
     zoomLevel = zoom;
+}
+
+int SpectrogramPlot::spectrogramHeight()
+{
+    // Number of FFT bins displayed vertically, before applying freqZoomLevel
+    return inputSource->realSignal() ? fftSize / 2 : fftSize;
+}
+
+void SpectrogramPlot::setFrequencyZoomLevel(int zoom)
+{
+    // Rescale the tuner so it stays over the same frequency after zooming
+    float scale = (float)zoom / (float)freqZoomLevel;
+    auto dev = tuner.deviation();
+    auto centre = tuner.centre();
+
+    freqZoomLevel = zoom;
+    setHeight(spectrogramHeight() * freqZoomLevel);
+
+    tuner.setHeight(height());
+    tuner.setDeviation(dev * scale);
+    tuner.setCentre(centre * scale);
+
+    emit repaint();
 }
 
 void SpectrogramPlot::setSampleRate(double rate)

@@ -82,6 +82,7 @@ public slots:
     void setPowerMax(int power);
     void setPowerMin(int power);
     void setZoomLevel(int zoom);
+    void setFrequencyZoomLevel(int zoom);
     void tunerMoved();
 
 private:
@@ -98,6 +99,7 @@ private:
 
     int fftSize;
     int zoomLevel;
+    int freqZoomLevel;
     float powerMax;
     float powerMin;
     double sampleRate;
@@ -111,6 +113,7 @@ private:
     float* getFFTTile(size_t tile);
     void getLine(float *dest, size_t sample);
     int getStride();
+    int spectrogramHeight();
     float getTunerPhaseInc();
     std::vector<float> getTunerTaps();
     int linesPerTile();
