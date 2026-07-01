@@ -242,6 +242,33 @@ void SpectrogramPlot::paintMid(QPainter &painter, QRect &rect, range_t<size_t> s
     }
 }
 
+bool SpectrogramPlot::getMouseFrequencyPower(int localY, size_t sample, double &frequency, float &power)
+{
+    if (!inputSource || inputSource->count() == 0 || sampleRate == 0)
+        return false;
+
+    int plotHeight = height();
+    if (localY < 0 || localY >= plotHeight)
+        return false;
+
+    // Map the (vertically zoomed) display row back to a row of the underlying
+    // spectrogram bitmap, then to an FFT bin. The bitmap is laid out top-down
+    // in getPixmapTile() as image row (fftSize - 1 - bin), so invert that here.
+    int specHeight = spectrogramHeight();
+    int row = clamp((int)((int64_t)localY * specHeight / plotHeight), 0, specHeight - 1);
+    int fftBin = fftSize - 1 - row;
+
+    double freqOffset = (double)(fftBin - fftSize / 2) * sampleRate / fftSize;
+    frequency = inputSource->getFrequency() + freqOffset;
+
+    size_t strideLen = (size_t)getStride() * linesPerTile();
+    size_t tileID = sample - (sample % strideLen);
+    size_t lineInTile = (sample % strideLen) / getStride();
+    float *tile = getFFTTile(tileID);
+    power = tile[lineInTile * fftSize + fftBin];
+    return true;
+}
+
 QPixmap* SpectrogramPlot::getPixmapTile(size_t tile)
 {
     QPixmap *obj = pixmapCache.object(TileCacheKey(fftSize, zoomLevel, tile));

@@ -18,6 +18,7 @@
  */
 
 #include "plotview.h"
+#include <cmath>
 #include <iostream>
 #include <fstream>
 #include <QtGlobal>
@@ -68,7 +69,66 @@ void PlotView::addPlot(Plot *plot)
 void PlotView::mouseMoveEvent(QMouseEvent *event)
 {
     updateAnnotationTooltip(event);
+    updateStatusReadout(event);
     QGraphicsView::mouseMoveEvent(event);
+}
+
+static QString formatFrequency(double hz)
+{
+    double abs = std::abs(hz);
+    if (abs >= 1e9)
+        return QString::asprintf("%.6f GHz", hz / 1e9);
+    if (abs >= 1e6)
+        return QString::asprintf("%.6f MHz", hz / 1e6);
+    if (abs >= 1e3)
+        return QString::asprintf("%.3f kHz", hz / 1e3);
+    return QString::asprintf("%.1f Hz", hz);
+}
+
+static QString formatTime(double seconds)
+{
+    double abs = std::abs(seconds);
+    if (abs < 1e-6)
+        return QString::asprintf("%.3f ns", seconds * 1e9);
+    if (abs < 1e-3)
+        return QString::asprintf("%.3f µs", seconds * 1e6);
+    if (abs < 1.0)
+        return QString::asprintf("%.3f ms", seconds * 1e3);
+    return QString::asprintf("%.6f s", seconds);
+}
+
+void PlotView::updateStatusReadout(QMouseEvent *event)
+{
+    if (mainSampleSource == nullptr || mainSampleSource->count() == 0 || sampleRate == 0)
+        return;
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    int mouseX = event->position().x();
+    int mouseY = event->position().y();
+#else
+    int mouseX = event->pos().x();
+    int mouseY = event->pos().y();
+#endif
+
+    int localY = mouseY + verticalScrollBar()->value();
+
+    size_t sample = columnToSample(horizontalScrollBar()->value() + mouseX);
+    double time = (double)sample / sampleRate;
+
+    double frequency;
+    float power;
+    if (!spectrogramPlot->getMouseFrequencyPower(localY, sample, frequency, power)) {
+        emit statusMessage(QString());
+        return;
+    }
+
+    QString powerText = std::isinf(power) ? QStringLiteral("—")
+                                          : QString::asprintf("%.1f dBFS", power);
+
+    emit statusMessage(QStringLiteral("Time: %1  Freq: %2  Power: %3")
+                           .arg(formatTime(time), -13)
+                           .arg(formatFrequency(frequency), -16)
+                           .arg(powerText, -11));
 }
 
 void PlotView::mouseReleaseEvent(QMouseEvent *event)
@@ -295,6 +355,8 @@ bool PlotView::viewportEvent(QEvent *event) {
 
         if (cursorsEnabled)
             cursors.leaveEvent();
+
+        emit statusMessage(QString());
     }
 
     // Handle parent eveents
