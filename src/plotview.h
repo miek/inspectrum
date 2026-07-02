@@ -99,6 +99,7 @@ private:
     void extractSymbols(std::shared_ptr<AbstractSampleSource> src, bool toClipboard);
     void exportSamples(std::shared_ptr<AbstractSampleSource> src);
     template<typename SOURCETYPE> void exportSamples(std::shared_ptr<AbstractSampleSource> src);
+    void exportPlotImage(Plot *plot);
     int plotsHeight();
     size_t samplesPerColumn();
     void updateViewRange(bool reCenter);

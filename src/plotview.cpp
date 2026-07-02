@@ -28,7 +28,9 @@
 #include <QFileDialog>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QImage>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QProgressDialog>
 #include <QRadioButton>
@@ -276,6 +278,15 @@ void PlotView::contextMenuEvent(QContextMenuEvent * event)
         }
     );
     menu.addAction(save);
+
+    auto exportImage = new QAction("Export as image...", &menu);
+    connect(
+        exportImage, &QAction::triggered,
+        this, [=]() {
+            exportPlotImage(selectedPlot);
+        }
+    );
+    menu.addAction(exportImage);
 
     // Add action to remove the selected plot
     auto rem = new QAction("Remove plot", &menu);
@@ -549,6 +560,57 @@ void PlotView::exportSamples(std::shared_ptr<AbstractSampleSource> src)
                 }
             }
         }
+    }
+}
+
+void PlotView::exportPlotImage(Plot *plot)
+{
+    if (plot == nullptr) {
+        return;
+    }
+
+    QFileDialog dialog(this);
+    dialog.setWindowTitle("Export plot as image");
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setFileMode(QFileDialog::AnyFile);
+    dialog.setNameFilter("PNG image (*.png)");
+    dialog.setDefaultSuffix("png");
+
+    if (!dialog.exec()) {
+        return;
+    }
+
+    QStringList fileNames = dialog.selectedFiles();
+    if (fileNames.empty() || fileNames[0].isEmpty()) {
+        return;
+    }
+
+    updateViewRange(false);
+
+    QSize imageSize(viewport()->width(), plot->height());
+    if (imageSize.width() <= 0 || imageSize.height() <= 0) {
+        return;
+    }
+
+    QImage image(imageSize, QImage::Format_RGB32);
+    image.fill(Qt::black);
+
+    QPainter painter(&image);
+    QRect rect(QPoint(0, 0), imageSize);
+    plot->paintBack(painter, rect, viewRange);
+    plot->paintMid(painter, rect, viewRange);
+    plot->paintFront(painter, rect, viewRange);
+    if (cursorsEnabled) {
+        cursors.paintFront(painter, rect, viewRange);
+    }
+    painter.end();
+
+    if (!image.save(fileNames[0], "PNG")) {
+        QMessageBox::warning(
+            this,
+            "Export failed",
+            QString("Could not write PNG image to %1").arg(fileNames[0])
+        );
     }
 }
 
