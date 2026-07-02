@@ -48,6 +48,7 @@ MainWindow::MainWindow()
     // Connect dock inputs
     connect(dock, &SpectrogramControls::openFile, this, &MainWindow::openFile);
     connect(dock->sampleRate, static_cast<void (QLineEdit::*)(const QString&)>(&QLineEdit::textChanged), this, static_cast<void (MainWindow::*)(QString)>(&MainWindow::setSampleRate));
+    connect(dock->centerFrequency, static_cast<void (QLineEdit::*)(const QString&)>(&QLineEdit::textChanged), this, static_cast<void (MainWindow::*)(QString)>(&MainWindow::setCenterFrequency));
     connect(dock, static_cast<void (SpectrogramControls::*)(int, int)>(&SpectrogramControls::fftOrZoomChanged), plots, &PlotView::setFFTAndZoom);
     connect(dock->freqZoomLevelSlider, &QSlider::valueChanged, plots, &PlotView::setFrequencyZoom);
     connect(dock->powerMaxSlider, &QSlider::valueChanged, plots, &PlotView::setPowerMax);
@@ -102,6 +103,15 @@ void MainWindow::openFile(QString fileName)
         if (!ss.fail()) {
             setSampleRate(rate);
         }
+
+        ss.clear();
+        ss.str(centerfreq.toUtf8().constData());
+
+        double center;
+        ss >> center;
+        if (!ss.fail()) {
+            setCenterFrequency(center);
+        }
     }
 
     try
@@ -126,6 +136,11 @@ void MainWindow::invalidateEvent()
     if(QString::number(input->rate()) != QString::number(currentValue)) {
         setSampleRate(input->rate());
     }
+
+    double currentFrequency = dock->centerFrequency->text().toDouble();
+    if(QString::number(input->getFrequency()) != QString::number(currentFrequency)) {
+        setCenterFrequency(input->getFrequency());
+    }
 }
 
 void MainWindow::setSampleRate(QString rate)
@@ -142,6 +157,18 @@ void MainWindow::setSampleRate(QString rate)
 void MainWindow::setSampleRate(double rate)
 {
     dock->sampleRate->setText(QString::number(rate));
+}
+
+void MainWindow::setCenterFrequency(QString frequency)
+{
+    auto centerFrequency = frequency.toDouble();
+    input->setFrequency(centerFrequency);
+    plots->setCenterFrequency(centerFrequency);
+}
+
+void MainWindow::setCenterFrequency(double frequency)
+{
+    dock->centerFrequency->setText(QString::number(frequency));
 }
 
 void MainWindow::setFormat(QString fmt)

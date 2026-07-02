@@ -54,6 +54,7 @@ public:
         return sampleCount;
     };
     void setSampleRate(double rate);
+    void setFrequency(double frequency);
     void setFormat(std::string fmt);
     double rate();
     bool realSignal() {

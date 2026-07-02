@@ -27,6 +27,7 @@
 #include <QRect>
 #include <liquid/liquid.h>
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <cstdlib>
 #include <limits>
@@ -75,6 +76,31 @@ void SpectrogramPlot::paintFront(QPainter &painter, QRect &rect, range_t<size_t>
         paintAnnotations(painter, rect, sampleRange);
 }
 
+static QString formatFrequencyLabel(double hz)
+{
+    double absHz = std::abs(hz);
+    if (absHz >= 1e9)
+        return QString::asprintf("%.6f GHz", hz / 1e9);
+    if (absHz >= 1e6)
+        return QString::asprintf("%.6f MHz", hz / 1e6);
+    if (absHz >= 1e3)
+        return QString::asprintf("%.3f kHz", hz / 1e3);
+    return QString::asprintf("%.1f Hz", hz);
+}
+
+static QString formatRelativeFrequencyLabel(uint64_t tick, uint64_t tickStep, bool negative)
+{
+    const QString sign = negative ? "-" : " ";
+    if (tickStep % 1000000000 == 0) {
+        return QString("%1%2 GHz").arg(sign).arg(tick / 1000000000);
+    } else if (tickStep % 1000000 == 0) {
+        return QString("%1%2 MHz").arg(sign).arg(tick / 1000000);
+    } else if (tickStep % 1000 == 0) {
+        return QString("%1%2 kHz").arg(sign).arg(tick / 1000);
+    }
+    return QString("%1%2 Hz").arg(sign).arg(tick);
+}
+
 void SpectrogramPlot::paintFrequencyScale(QPainter &painter, QRect &rect)
 {
     if (sampleRate == 0) {
@@ -107,6 +133,8 @@ void SpectrogramPlot::paintFrequencyScale(QPainter &painter, QRect &rect)
     painter.setPen(pen);
     QFontMetrics fm(painter.font());
 
+    const double centerFrequency = inputSource->getFrequency();
+    const bool useAbsoluteFrequency = centerFrequency != 0.0;
 
     uint64_t tick = 0;
 
@@ -119,24 +147,18 @@ void SpectrogramPlot::paintFrequencyScale(QPainter &painter, QRect &rect)
             painter.drawLine(0, tickny, 30, tickny);
         painter.drawLine(0, tickpy, 30, tickpy);
 
-        if (tick != 0) {
-            char buf[128];
-
-            if (bwPerTick % 1000000000 == 0) {
-                snprintf(buf, sizeof(buf), "-%lu GHz", tick / 1000000000);
-            } else if (bwPerTick % 1000000 == 0) {
-                snprintf(buf, sizeof(buf), "-%lu MHz", tick / 1000000);
-            } else if(bwPerTick % 1000 == 0) {
-                snprintf(buf, sizeof(buf), "-%lu kHz", tick / 1000);
+        if (useAbsoluteFrequency && tick == 0) {
+            painter.drawText(5, tickpy + 15, formatFrequencyLabel(centerFrequency));
+        } else if (tick != 0) {
+            if (useAbsoluteFrequency) {
+                if (!inputSource->realSignal())
+                    painter.drawText(5, tickny - 5, formatFrequencyLabel(centerFrequency - tick));
+                painter.drawText(5, tickpy + 15, formatFrequencyLabel(centerFrequency + tick));
             } else {
-                snprintf(buf, sizeof(buf), "-%lu Hz", tick);
+                if (!inputSource->realSignal())
+                    painter.drawText(5, tickny - 5, formatRelativeFrequencyLabel(tick, bwPerTick, true));
+                painter.drawText(5, tickpy + 15, formatRelativeFrequencyLabel(tick, bwPerTick, false));
             }
-
-            if (!inputSource->realSignal())
-                painter.drawText(5, tickny - 5, buf);
-
-            buf[0] = ' ';
-            painter.drawText(5, tickpy + 15, buf);
         }
 
         tick += bwPerTick;

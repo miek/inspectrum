@@ -36,6 +36,8 @@ public slots:
     void openFile(QString fileName);
     void setSampleRate(QString rate);
     void setSampleRate(double rate);
+    void setCenterFrequency(QString frequency);
+    void setCenterFrequency(double frequency);
     void setFormat(QString fmt);
     void invalidateEvent() override;
 

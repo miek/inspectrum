@@ -295,6 +295,7 @@ QJsonObject InputSource::readMetaData(const QString &filename)
     }
 
 
+    frequency = 0.0;
     if (root.contains("captures") && root["captures"].isArray()) {
         auto captures = root["captures"].toArray();
 
@@ -454,6 +455,11 @@ void InputSource::setSampleRate(double rate)
 {
     sampleRate = rate;
     invalidate();
+}
+
+void InputSource::setFrequency(double frequency)
+{
+    this->frequency = frequency;
 }
 
 double InputSource::rate()

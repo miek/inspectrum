@@ -40,6 +40,10 @@ int main(int argc, char *argv[])
                                   QCoreApplication::translate("main", "Set sample rate."),
                                   QCoreApplication::translate("main", "Hz"));
     parser.addOption(rateOption);
+    QCommandLineOption centerOption(QStringList() << "c" << "center",
+                                  QCoreApplication::translate("main", "Set center frequency."),
+                                  QCoreApplication::translate("main", "Hz"));
+    parser.addOption(centerOption);
     QCommandLineOption formatOption(QStringList() << "f" << "format",
                                   QCoreApplication::translate("main", "Set file format, options: cfile/cf32/fc32, cf64/fc64, cs32/sc32/c32, cs16/sc16/c16, cs8/sc8/c8, cu8/uc8, f32, f64, s16, s8, u8, sigmf-meta/sigmf-data."),
                                   QCoreApplication::translate("main", "fmt"));
@@ -65,6 +69,15 @@ int main(int argc, char *argv[])
             return 1;
         }
         mainWin.setSampleRate(rate);
+    }
+    if (parser.isSet(centerOption)) {
+        bool ok;
+        auto center = parser.value(centerOption).toDouble(&ok);
+        if(!ok) {
+            fputs("ERROR: could not parse center frequency\n", stderr);
+            return 1;
+        }
+        mainWin.setCenterFrequency(center);
     }
 
     mainWin.show();

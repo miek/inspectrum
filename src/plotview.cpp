@@ -659,6 +659,15 @@ void PlotView::setFFTAndZoom(int size, int zoom)
     updateView(true, samplesPerColumn() < oldSamplesPerColumn);
 }
 
+void PlotView::setCenterFrequency(double frequency)
+{
+    Q_UNUSED(frequency);
+
+    statusReadout.clear();
+    updateStatusMessage();
+    viewport()->update();
+}
+
 void PlotView::setFrequencyZoom(int zoomLevel)
 {
     if (spectrogramPlot != nullptr)
