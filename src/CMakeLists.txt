@@ -71,6 +71,7 @@ include_directories(
 )
 
 add_executable(inspectrum ${EXE_ARGS} ${inspectrum_sources})
+target_compile_definitions(inspectrum PRIVATE INSPECTRUM_VERSION="${PROJECT_VERSION}")
 
 if (Qt6_FOUND)
     target_link_libraries(inspectrum

@@ -22,17 +22,23 @@
 
 #include "mainwindow.h"
 
+#ifndef INSPECTRUM_VERSION
+#define INSPECTRUM_VERSION "unset"
+#endif
+
 int main(int argc, char *argv[])
 {
     QApplication a(argc, argv);
     a.setApplicationName("inspectrum");
     a.setOrganizationName("inspectrum");
+    a.setApplicationVersion(INSPECTRUM_VERSION);
 
     MainWindow mainWin;
 
     QCommandLineParser parser;
     parser.setApplicationDescription("spectrum viewer");
     parser.addHelpOption();
+    parser.addVersionOption();
     parser.addPositionalArgument("file", QCoreApplication::translate("main", "File to view."));
 
     // Add options
