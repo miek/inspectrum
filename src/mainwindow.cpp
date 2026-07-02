@@ -78,6 +78,11 @@ MainWindow::MainWindow()
     // Set defaults after making connections so everything is in sync
     dock->setDefaults();
 
+    QSettings settings;
+    auto geometry = settings.value("MainWindowGeometry").toByteArray();
+    if (geometry.isEmpty() || !restoreGeometry(geometry)) {
+        resize(1024, 768);
+    }
 }
 
 void MainWindow::openFile(QString fileName)
@@ -174,4 +179,11 @@ void MainWindow::setCenterFrequency(double frequency)
 void MainWindow::setFormat(QString fmt)
 {
     input->setFormat(fmt.toUtf8().constData());
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    QSettings settings;
+    settings.setValue("MainWindowGeometry", saveGeometry());
+    QMainWindow::closeEvent(event);
 }

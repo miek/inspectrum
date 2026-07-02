@@ -41,6 +41,9 @@ public slots:
     void setFormat(QString fmt);
     void invalidateEvent() override;
 
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
 private:
     SpectrogramControls *dock;
     PlotView *plots;
