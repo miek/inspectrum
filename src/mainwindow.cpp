@@ -90,10 +90,13 @@ void MainWindow::openFile(QString fileName)
     QString title="%1: %2";
     this->setWindowTitle(title.arg(QApplication::applicationName(),fileName.section('/',-1,-1)));
 
+    QFileInfo fileInfo(fileName);
+    QString basename = fileInfo.fileName();
+    QString suffix = fileInfo.suffix().toLower();
+
     // Try to parse osmocom_fft filenames and extract the sample rate and center frequency.
     // Example file name: "name-f2.411200e+09-s5.000000e+06-t20160807180210.cfile"
     QRegularExpression rx(QRegularExpression::anchoredPattern("(.*)-f(.*)-s(.*)-.*\\.cfile"));
-    QString basename = fileName.section('/',-1,-1);
 
     auto match = rx.match(basename);
     if (match.hasMatch()) {
@@ -116,6 +119,25 @@ void MainWindow::openFile(QString fileName)
         ss >> center;
         if (!ss.fail()) {
             setCenterFrequency(center);
+        }
+    } else {
+        // Try to parse filenames of the form NAME_CENTERFREQ_SAMPLERATE.ext,
+        // with an optional trailing non-numeric tag such as gqrx's "_fc".
+        QRegularExpression underscoreRx(QRegularExpression::anchoredPattern(
+            "(.+)_([0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)_([0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)(?:_[^0-9.]+)?\\.[^.]+"
+        ));
+
+        auto underscoreMatch = underscoreRx.match(basename);
+        if (underscoreMatch.hasMatch()) {
+            bool centerOk = false;
+            bool rateOk = false;
+            double center = underscoreMatch.captured(2).toDouble(&centerOk);
+            double rate = underscoreMatch.captured(3).toDouble(&rateOk);
+
+            if (centerOk)
+                setCenterFrequency(center);
+            if (rateOk)
+                setSampleRate(rate);
         }
     }
 
