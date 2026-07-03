@@ -337,7 +337,29 @@ void PlotView::emitTimeSelection()
 
 void PlotView::runComputation(std::shared_ptr<Computation> computation)
 {
-    auto result = computation->process();
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+
+    QFutureWatcher<ComputationResult> watcher;
+    QEventLoop waitLoop;
+    connect(&watcher, &QFutureWatcher<ComputationResult>::finished, &waitLoop, &QEventLoop::quit);
+    watcher.setFuture(QtConcurrent::run([computation]() { return computation->process(); }));
+
+    QProgressDialog busy(QString("%1...").arg(computation->name()), QString(), 0, 0, this);
+    busy.setWindowModality(Qt::WindowModal);
+    busy.setCancelButton(nullptr); // computations have no cancellation support
+    QTimer showTimer;
+    showTimer.setSingleShot(true);
+    showTimer.setInterval(400);
+    connect(&showTimer, &QTimer::timeout, &busy, [&busy]() { busy.show(); });
+    showTimer.start();
+
+    if (!watcher.isFinished())
+        waitLoop.exec(QEventLoop::ExcludeUserInputEvents);
+
+    busy.close();
+    QApplication::restoreOverrideCursor();
+
+    auto result = watcher.result();
 
     if (result.result && dynamic_cast<SymbolRateComputation *>(computation.get())) {
         double seconds = selectedSamples.length() / mainSampleSource->rate();
