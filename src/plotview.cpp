@@ -265,6 +265,15 @@ void PlotView::contextMenuEvent(QContextMenuEvent * event)
         computeMenu->addAction(action);
     }
 
+    auto detectBursts = new QAction("Detect bursts...", &menu);
+    connect(
+        detectBursts, &QAction::triggered,
+        this, [=]() {
+            emit detectBurstsRequested();
+        }
+    );
+    menu.addAction(detectBursts);
+
     // Add action to export the selected samples into a file
     auto save = new QAction("Export samples to file...", &menu);
     connect(
@@ -342,6 +351,23 @@ void PlotView::runComputation(std::shared_ptr<Computation> computation)
         computeResult = result.statusMessage;
         updateStatusMessage();
     }
+}
+
+void PlotView::selectSamples(size_t start, size_t end)
+{
+    if (mainSampleSource == nullptr || end <= start)
+        return;
+
+    selectedSamples = {start, end};
+
+    // Center the view on the selection
+    int center = sampleToColumn(start + (end - start) / 2);
+    horizontalScrollBar()->setValue(center - viewport()->width() / 2);
+
+    computeResult.clear();
+    updateStatusMessage();
+    updateView();
+    emitTimeSelection();
 }
 
 void PlotView::enableCursors(bool enabled)

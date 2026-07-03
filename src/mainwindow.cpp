@@ -42,6 +42,12 @@ MainWindow::MainWindow()
     plots = new PlotView(input);
     setCentralWidget(plots);
 
+    burstDock = new BurstDock(tr("Bursts"), this);
+    burstDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    burstDock->setInput(input);
+    addDockWidget(Qt::RightDockWidgetArea, burstDock);
+    burstDock->hide();
+
     QFont statusFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     statusBar()->setFont(statusFont);
  
@@ -68,6 +74,16 @@ MainWindow::MainWindow()
         QSignalBlocker blocker(spinBox);
         spinBox->setValue(symbols);
     });
+    connect(burstDock, &BurstDock::burstSelected, this, [this](size_t start, size_t end) {
+        // Enabling cursors resets the selection, so do it before selecting the burst
+        if (!dock->cursorsCheckBox->isChecked())
+            dock->cursorsCheckBox->setChecked(true);
+        plots->selectSamples(start, end);
+    });
+    connect(plots, &PlotView::detectBurstsRequested, this, [this]() {
+        burstDock->show();
+        burstDock->raise();
+    });
     connect(plots, &PlotView::statusMessage, this, [this](const QString &message) {
         if (message.isEmpty())
             statusBar()->clearMessage();
@@ -89,6 +105,8 @@ void MainWindow::openFile(QString fileName)
 {
     QString title="%1: %2";
     this->setWindowTitle(title.arg(QApplication::applicationName(),fileName.section('/',-1,-1)));
+
+    burstDock->clearBursts();
 
     QFileInfo fileInfo(fileName);
     QString basename = fileInfo.fileName();

@@ -30,6 +30,8 @@ set(CMAKE_CXX_STANDARD 14)
 list(APPEND inspectrum_sources
     abstractsamplesource.cpp
     amplitudedemod.cpp
+    burstdetector.cpp
+    burstdock.cpp
     compute/computation.cpp
     compute/autocorrelationcomputation.cpp
     compute/bandwidthcomputation.cpp

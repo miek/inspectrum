@@ -21,6 +21,7 @@
 
 #include <QMainWindow>
 #include <QScrollArea>
+#include "burstdock.h"
 #include "spectrogramcontrols.h"
 #include "plotview.h"
 
@@ -46,6 +47,7 @@ protected:
 
 private:
     SpectrogramControls *dock;
+    BurstDock *burstDock;
     PlotView *plots;
     InputSource *input;
 };

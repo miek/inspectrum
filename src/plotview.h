@@ -44,6 +44,7 @@ signals:
     void zoomOut();
     void statusMessage(const QString &message);
     void setSymbolCount(int symbols);
+    void detectBurstsRequested();
 
 public slots:
     void cursorsMoved();
@@ -59,6 +60,7 @@ public slots:
     void setFrequencyZoom(int zoomLevel);
     void setPowerMin(int power);
     void setPowerMax(int power);
+    void selectSamples(size_t start, size_t end);
 
 protected:
     void mouseMoveEvent(QMouseEvent *event) override;
