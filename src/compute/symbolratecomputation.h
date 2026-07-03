@@ -27,7 +27,7 @@ class SymbolRateComputation : public Computation
 public:
     using Computation::Computation;
 
-    QString name() const override { return "Guess symbol rate"; }
+    QString name() const override { return "Estimate symbol rate"; }
     bool canProcess() const override { return isFloat() || isComplex(); }
     ComputationResult process() override;
 

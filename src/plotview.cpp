@@ -26,6 +26,9 @@
 #include <QClipboard>
 #include <QDebug>
 #include <QFileDialog>
+#include <QFutureWatcher>
+#include <QTimer>
+#include <QtConcurrent>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QImage>
@@ -42,6 +45,7 @@
 #include "compute/autocorrelationcomputation.h"
 #include "compute/bandwidthcomputation.h"
 #include "compute/centerfrequencycomputation.h"
+#include "compute/modulationcomputation.h"
 #include "compute/powercomputation.h"
 #include "compute/symbolratecomputation.h"
 
@@ -244,14 +248,18 @@ void PlotView::contextMenuEvent(QContextMenuEvent * event)
     extractMenu->addAction(extractClipboard);
 
     // Add submenu for computations on the cursor selection
+    auto computeSrc = src;
+    if (selectedPlot == spectrogramPlot && !spectrogramPlot->tunerEnabled())
+        computeSrc = spectrogramPlot->input();
     QMenu *computeMenu = menu.addMenu("Compute");
     bool haveSelection = cursorsEnabled && (selectedSamples.length() > 0);
     std::vector<std::shared_ptr<Computation>> computations = {
-        std::make_shared<SymbolRateComputation>(src, selectedSamples, mainSampleSource->rate()),
-        std::make_shared<CenterFrequencyComputation>(src, selectedSamples, mainSampleSource->rate()),
-        std::make_shared<PowerComputation>(src, selectedSamples, mainSampleSource->rate()),
-        std::make_shared<AutocorrelationComputation>(src, selectedSamples, mainSampleSource->rate()),
-        std::make_shared<BandwidthComputation>(src, selectedSamples, mainSampleSource->rate()),
+        std::make_shared<SymbolRateComputation>(computeSrc, selectedSamples, mainSampleSource->rate()),
+        std::make_shared<CenterFrequencyComputation>(computeSrc, selectedSamples, mainSampleSource->rate()),
+        std::make_shared<PowerComputation>(computeSrc, selectedSamples, mainSampleSource->rate()),
+        std::make_shared<AutocorrelationComputation>(computeSrc, selectedSamples, mainSampleSource->rate()),
+        std::make_shared<BandwidthComputation>(computeSrc, selectedSamples, mainSampleSource->rate()),
+        std::make_shared<ModulationComputation>(computeSrc, selectedSamples, mainSampleSource->rate()),
     };
     for (auto computation : computations) {
         auto action = new QAction(computation->name(), computeMenu);

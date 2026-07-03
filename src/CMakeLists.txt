@@ -36,6 +36,8 @@ list(APPEND inspectrum_sources
     compute/autocorrelationcomputation.cpp
     compute/bandwidthcomputation.cpp
     compute/centerfrequencycomputation.cpp
+    compute/modulationclassifier.cpp
+    compute/modulationcomputation.cpp
     compute/powercomputation.cpp
     compute/symbolratecomputation.cpp
     cursor.cpp
@@ -88,6 +90,15 @@ else()
         ${LIQUID_LIBRARIES}
     )
 endif()
+
+# Offline validation tool for the modulation classifier (not built by default)
+add_executable(modulation_bench EXCLUDE_FROM_ALL
+    tools/modulation_bench.cpp
+    compute/modulationclassifier.cpp
+    fft.cpp
+    util.cpp
+)
+target_link_libraries(modulation_bench ${FFTW_LIBRARIES})
 
 set(INSTALL_DEFAULT_BINDIR "bin" CACHE STRING "Appended to CMAKE_INSTALL_PREFIX")
 
