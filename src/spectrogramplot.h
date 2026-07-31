@@ -31,6 +31,7 @@
 #include <memory>
 #include <array>
 #include <math.h>
+#include <cstdlib>
 #include <vector>
 
 class AnnotationLocation;
@@ -55,6 +56,55 @@ public:
     int fftSize;
     int zoomLevel;
     size_t sample;
+};
+
+// A rectangular annotation edit region in viewport pixels. It reuses the
+// Cursor press/move/release drag model (see cursor.cpp) but, unlike Cursor,
+// its hit-testing is bounded to the box so the 4 edges and 4 corners each pick
+// up their own drag. The 8 handles map to sample_start/count (left/right) and
+// freq_upper/lower (top/bottom).
+class AnnotationRegion
+{
+public:
+    enum Handle {
+        None, Body,
+        Left, Right, Top, Bottom,
+        TopLeft, TopRight, BottomLeft, BottomRight
+    };
+
+    int left = 0, right = 0, top = 0, bottom = 0;
+
+    // Which handle (if any) sits under the given viewport point.
+    Handle handleAt(int px, int py, int margin) const {
+        const bool nearL = std::abs(px - left) <= margin;
+        const bool nearR = std::abs(px - right) <= margin;
+        const bool nearT = std::abs(py - top) <= margin;
+        const bool nearB = std::abs(py - bottom) <= margin;
+        const bool inX = px >= left - margin && px <= right + margin;
+        const bool inY = py >= top - margin && py <= bottom + margin;
+
+        if (nearL && nearT) return TopLeft;
+        if (nearR && nearT) return TopRight;
+        if (nearL && nearB) return BottomLeft;
+        if (nearR && nearB) return BottomRight;
+        if (nearL && inY) return Left;
+        if (nearR && inY) return Right;
+        if (nearT && inX) return Top;
+        if (nearB && inX) return Bottom;
+        if (inX && inY) return Body;
+        return None;
+    }
+
+    static Qt::CursorShape cursorShape(Handle h) {
+        switch (h) {
+            case Left: case Right:   return Qt::SizeHorCursor;
+            case Top: case Bottom:   return Qt::SizeVerCursor;
+            case TopLeft: case BottomRight: return Qt::SizeFDiagCursor;
+            case TopRight: case BottomLeft: return Qt::SizeBDiagCursor;
+            case Body:               return Qt::SizeAllCursor;
+            default:                 return Qt::ArrowCursor;
+        }
+    }
 };
 
 class SpectrogramPlot : public Plot
@@ -84,6 +134,9 @@ public:
     QString *mouseAnnotationComment(const QMouseEvent *event);
 
     bool getMouseFrequencyPower(int localY, size_t sample, double &frequency, float &power);
+
+signals:
+    void annotationsChanged();
 
 public slots:
     void setFFTSize(int size);
@@ -115,7 +168,18 @@ private:
     bool sigmfAnnotationsEnabled;
     bool annotationEditMode = false;
     int selectedAnnotationIndex = -1;
-    int annotationPixelOffsetY = 0;
+    int annotationPixelOffsetY = 0;   // rect.y()
+    int annotationRectHeight = 0;
+    int annotationRectWidth = 0;
+    size_t annotationSampleRangeMin = 0;
+
+    bool annotationDragging = false;
+    AnnotationRegion::Handle annotationDragHandle = AnnotationRegion::None;
+    AnnotationRegion annotationDragAnchor;   // region at drag start
+    QPoint annotationDragStart;              // viewport pixel at drag start
+    bool annotationDragMoved = false;
+    bool annotationCursorOverriden = false;
+    Qt::CursorShape annotationCursorShape = Qt::ArrowCursor;
 
     Tuner tuner;
     std::shared_ptr<TunerTransform> tunerTransform;
@@ -131,6 +195,9 @@ private:
     void paintFrequencyScale(QPainter &painter, QRect &rect);
     void paintAnnotations(QPainter &painter, QRect &rect, range_t<size_t> sampleRange);
     void paintAnnotationHandles(QPainter &painter, int x, int y, int width, int height);
+    bool selectedAnnotationRegion(AnnotationRegion &region);
+    void updateAnnotationHoverCursor(AnnotationRegion::Handle handle);
+    void commitAnnotationDrag(const AnnotationRegion &region);
 };
 
 class AnnotationLocation
@@ -154,6 +221,11 @@ public:
     long area() const {
         return (long)width * (long)height;
     }
+
+    int left() const { return x; }
+    int top() const { return y; }
+    int right() const { return x + width; }
+    int bottom() const { return y + height; }
 
 private:
     int x;

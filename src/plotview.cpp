@@ -69,6 +69,11 @@ PlotView::PlotView(InputSource *input) : cursors(this), viewRange({0, 0})
 
     addPlot(spectrogramPlot);
 
+    connect(spectrogramPlot, &SpectrogramPlot::annotationsChanged, this, [this]() {
+        emit annotationsChanged();
+        viewport()->update();
+    });
+
     mainSampleSource->subscribe(this);
 }
 
@@ -510,7 +515,8 @@ bool PlotView::viewportEvent(QEvent *event) {
             plotY += plot->height();
         }
 
-        if (cursorsEnabled)
+        bool editMode = spectrogramPlot != nullptr && spectrogramPlot->isAnnotationEditMode();
+        if (cursorsEnabled && !editMode)
             if (cursors.mouseEvent(event->type(), mouseEvent))
                 return true;
     }
@@ -807,7 +813,8 @@ void PlotView::paintEvent(QPaintEvent *event)
     PLOT_LAYER(paintBack);
     PLOT_LAYER(paintMid);
     PLOT_LAYER(paintFront);
-    if (cursorsEnabled)
+    bool editMode = spectrogramPlot != nullptr && spectrogramPlot->isAnnotationEditMode();
+    if (cursorsEnabled && !editMode)
         cursors.paintFront(painter, rect, viewRange);
 
     if (timeScaleEnabled) {

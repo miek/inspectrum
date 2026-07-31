@@ -19,6 +19,8 @@
 
 #include "spectrogramplot.h"
 
+#include <QApplication>
+#include <QCursor>
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QPainter>
@@ -189,6 +191,9 @@ void SpectrogramPlot::paintAnnotations(QPainter &painter, QRect &rect, range_t<s
     // Pixel (from the top) at which 0 Hz sits
     int zero = rect.y() + rect.height() / 2;
     annotationPixelOffsetY = rect.y();
+    annotationRectHeight = rect.height();
+    annotationRectWidth = rect.width();
+    annotationSampleRangeMin = sampleRange.minimum;
 
     painter.save();
     QPen pen(Qt::white, 1, Qt::SolidLine);
@@ -437,26 +442,181 @@ int SpectrogramPlot::linesPerTile()
 
 bool SpectrogramPlot::mouseEvent(QEvent::Type type, QMouseEvent *event)
 {
-    // Annotation selection takes priority over the tuner while edit mode is on.
-    if (annotationEditMode && sigmfAnnotationsEnabled
-        && type == QEvent::MouseButtonPress && event->button() == Qt::LeftButton) {
+    if (annotationEditMode && sigmfAnnotationsEnabled) {
+        const int handleMargin = 6;
+        // Map plot-local mouse coordinates to the viewport frame the annotation
+        // locations are stored in (x needs no offset, y does).
         int mx = event->pos().x();
         int my = event->pos().y() + annotationPixelOffsetY;
 
-        if (selectAnnotationAtViewport(mx, my, event->modifiers() & Qt::AltModifier))
-            return true;
+        if (annotationDragging) {
+            if (type == QEvent::MouseMove) {
+                int dx = mx - annotationDragStart.x();
+                int dy = my - annotationDragStart.y();
+                if (dx != 0 || dy != 0)
+                    annotationDragMoved = true;
 
-        clearAnnotationSelection();
+                AnnotationRegion r = annotationDragAnchor;
+                const AnnotationRegion::Handle h = annotationDragHandle;
+                const bool moveL = h == AnnotationRegion::Left || h == AnnotationRegion::TopLeft || h == AnnotationRegion::BottomLeft;
+                const bool moveR = h == AnnotationRegion::Right || h == AnnotationRegion::TopRight || h == AnnotationRegion::BottomRight;
+                const bool moveT = h == AnnotationRegion::Top || h == AnnotationRegion::TopLeft || h == AnnotationRegion::TopRight;
+                const bool moveB = h == AnnotationRegion::Bottom || h == AnnotationRegion::BottomLeft || h == AnnotationRegion::BottomRight;
+
+                const int xMin = 0, xMax = annotationRectWidth;
+                const int yMin = annotationPixelOffsetY, yMax = annotationPixelOffsetY + annotationRectHeight;
+
+                if (h == AnnotationRegion::Body) {
+                    dx = clamp(dx, xMin - annotationDragAnchor.left, xMax - annotationDragAnchor.right);
+                    dy = clamp(dy, yMin - annotationDragAnchor.top, yMax - annotationDragAnchor.bottom);
+                    r.left += dx; r.right += dx; r.top += dy; r.bottom += dy;
+                } else {
+                    if (moveL) r.left = clamp(annotationDragAnchor.left + dx, xMin, xMax);
+                    if (moveR) r.right = clamp(annotationDragAnchor.right + dx, xMin, xMax);
+                    if (moveT) r.top = clamp(annotationDragAnchor.top + dy, yMin, yMax);
+                    if (moveB) r.bottom = clamp(annotationDragAnchor.bottom + dy, yMin, yMax);
+                }
+
+                commitAnnotationDrag(r);
+                emit repaint();
+                return true;
+            } else if (type == QEvent::MouseButtonRelease && event->button() == Qt::LeftButton) {
+                annotationDragging = false;
+                if (annotationDragMoved) {
+                    inputSource->annotationsDirty = true;
+                    emit annotationsChanged();
+                }
+                return true;
+            }
+            return true;
+        }
+
+        if (type == QEvent::MouseButtonPress && event->button() == Qt::LeftButton) {
+            const bool alt = event->modifiers() & Qt::AltModifier;
+
+            // A grabbed handle/edge/body of the current selection starts a drag;
+            // Alt-click bypasses dragging to cycle the selection instead.
+            AnnotationRegion region;
+            if (!alt && selectedAnnotationRegion(region)) {
+                AnnotationRegion::Handle h = region.handleAt(mx, my, handleMargin);
+                if (h != AnnotationRegion::None) {
+                    annotationDragging = true;
+                    annotationDragMoved = false;
+                    annotationDragHandle = h;
+                    annotationDragAnchor = region;
+                    annotationDragStart = QPoint(mx, my);
+                    return true;
+                }
+            }
+
+            if (selectAnnotationAtViewport(mx, my, alt)) {
+                if (!alt && selectedAnnotationRegion(region)) {
+                    AnnotationRegion::Handle h = region.handleAt(mx, my, handleMargin);
+                    if (h != AnnotationRegion::None) {
+                        annotationDragging = true;
+                        annotationDragMoved = false;
+                        annotationDragHandle = h;
+                        annotationDragAnchor = region;
+                        annotationDragStart = QPoint(mx, my);
+                    }
+                }
+                return true;
+            }
+
+            clearAnnotationSelection();
+        } else if (type == QEvent::MouseMove) {
+            AnnotationRegion region;
+            AnnotationRegion::Handle h = AnnotationRegion::None;
+            if (selectedAnnotationRegion(region))
+                h = region.handleAt(mx, my, handleMargin);
+            updateAnnotationHoverCursor(h);
+        }
     }
 
-    if (tunerEnabled())
+    if (tunerEnabled() && !annotationCursorOverriden)
         return tuner.mouseEvent(type, event);
 
     return false;
 }
 
+bool SpectrogramPlot::selectedAnnotationRegion(AnnotationRegion &region)
+{
+    if (selectedAnnotationIndex < 0)
+        return false;
+    for (auto &loc : visibleAnnotationLocations) {
+        if ((int)loc.index == selectedAnnotationIndex) {
+            region.left = loc.left();
+            region.right = loc.right();
+            region.top = loc.top();
+            region.bottom = loc.bottom();
+            return true;
+        }
+    }
+    return false;
+}
+
+void SpectrogramPlot::updateAnnotationHoverCursor(AnnotationRegion::Handle handle)
+{
+    if (handle != AnnotationRegion::None) {
+        Qt::CursorShape shape = AnnotationRegion::cursorShape(handle);
+        if (!annotationCursorOverriden) {
+            QApplication::setOverrideCursor(QCursor(shape));
+            annotationCursorOverriden = true;
+            annotationCursorShape = shape;
+        } else if (annotationCursorShape != shape) {
+            QApplication::restoreOverrideCursor();
+            QApplication::setOverrideCursor(QCursor(shape));
+            annotationCursorShape = shape;
+        }
+    } else if (annotationCursorOverriden) {
+        QApplication::restoreOverrideCursor();
+        annotationCursorOverriden = false;
+    }
+}
+
+void SpectrogramPlot::commitAnnotationDrag(const AnnotationRegion &region)
+{
+    if (selectedAnnotationIndex < 0
+        || selectedAnnotationIndex >= (int)inputSource->annotationList.size())
+        return;
+    if (inputSource->count() == 0 || annotationRectHeight == 0)
+        return;
+
+    Annotation &a = inputSource->annotationList[selectedAnnotationIndex];
+
+    const int stride = getStride();
+    const int left = std::min(region.left, region.right);
+    const int right = std::max(region.left, region.right);
+    const int top = std::min(region.top, region.bottom);
+    const int bottom = std::max(region.top, region.bottom);
+
+    // Pixels -> samples (inverse of paintAnnotations).
+    const size_t maxSample = inputSource->count() - 1;
+    long long s0 = (long long)annotationSampleRangeMin + (long long)left * stride;
+    long long s1 = (long long)annotationSampleRangeMin + (long long)right * stride;
+    s0 = clamp<long long>(s0, 0, (long long)maxSample);
+    s1 = clamp<long long>(s1, 0, (long long)maxSample);
+    a.sampleRange = { (size_t)s0, (size_t)std::max(s0, s1) };
+
+    // Pixels -> RF Hz. Only write a frequency band if the box has vertical
+    // extent; a purely horizontal edit keeps a time-only annotation time-only.
+    const int zero = annotationPixelOffsetY + annotationRectHeight / 2;
+    if (bottom - top >= 1) {
+        double fTop = inputSource->getFrequency()
+            + (double)(zero - top) / annotationRectHeight * sampleRate;
+        double fBottom = inputSource->getFrequency()
+            + (double)(zero - bottom) / annotationRectHeight * sampleRate;
+        a.frequencyRange = { std::min(fTop, fBottom), std::max(fTop, fBottom) };
+        a.hasFrequencyRange = true;
+    }
+}
+
 void SpectrogramPlot::leaveEvent()
 {
+    if (annotationCursorOverriden) {
+        QApplication::restoreOverrideCursor();
+        annotationCursorOverriden = false;
+    }
     if (tunerEnabled())
         tuner.leaveEvent();
 }
