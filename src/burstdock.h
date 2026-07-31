@@ -38,6 +38,7 @@ public:
 
 signals:
     void burstSelected(size_t start, size_t end);
+    void annotationsCreated();
 
 public slots:
     void clearBursts();
@@ -45,6 +46,7 @@ public slots:
 private slots:
     void detect();
     void currentRowChanged(int row);
+    void createAnnotations();
 
 private:
     InputSource *input = nullptr;
@@ -56,5 +58,5 @@ private:
     QDoubleSpinBox *mergeGapSpin;
     QPushButton *detectButton;
     QTableWidget *table;
-    QLabel *summaryLabel;
+    QPushButton *createButton;
 };

@@ -89,6 +89,11 @@ MainWindow::MainWindow()
             dock->cursorsCheckBox->setChecked(true);
         plots->selectSamples(start, end);
     });
+    connect(burstDock, &BurstDock::annotationsCreated, this, [this]() {
+        unsavedAnnotations = true;
+        updateWindowTitle();
+        plots->repaint();
+    });
     connect(plots, &PlotView::detectBurstsRequested, this, [this]() {
         burstDock->show();
         burstDock->raise();
