@@ -67,6 +67,7 @@ public slots:
 protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void contextMenuEvent(QContextMenuEvent * event) override;
     void paintEvent(QPaintEvent *event) override;
@@ -113,6 +114,7 @@ private:
     void paintTimeScale(QPainter &painter, QRect &rect, range_t<size_t> sampleRange);
     void updateAnnotationTooltip(QMouseEvent *event);
     void updateStatusReadout(QMouseEvent *event);
+    void editAnnotationProperties();
 
     int sampleToColumn(size_t sample);
     size_t columnToSample(int col);

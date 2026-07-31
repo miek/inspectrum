@@ -131,6 +131,8 @@ public:
     bool deleteSelectedAnnotation();
     void clearAnnotationSelection();
     bool selectAnnotationAtViewport(int x, int y, bool cycle);
+    bool selectedAnnotationCopy(Annotation &out);
+    void updateSelectedAnnotation(const Annotation &edited);
     QString *mouseAnnotationComment(const QMouseEvent *event);
 
     bool getMouseFrequencyPower(int localY, size_t sample, double &frequency, float &power);

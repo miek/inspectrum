@@ -31,8 +31,15 @@
 #include <QtConcurrent>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QCheckBox>
 #include <QImage>
 #include <QKeyEvent>
+#include <QLineEdit>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLabel>
+#include <QPlainTextEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
@@ -171,17 +178,118 @@ void PlotView::mouseReleaseEvent(QMouseEvent *event)
 
 void PlotView::keyPressEvent(QKeyEvent *event)
 {
-    if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)
-        && spectrogramPlot != nullptr
-        && spectrogramPlot->isAnnotationEditMode()
+    if (spectrogramPlot != nullptr && spectrogramPlot->isAnnotationEditMode()
         && spectrogramPlot->hasSelectedAnnotation()) {
-        if (spectrogramPlot->deleteSelectedAnnotation()) {
-            emit annotationsChanged();
-            viewport()->update();
+        if (event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace) {
+            if (spectrogramPlot->deleteSelectedAnnotation()) {
+                emit annotationsChanged();
+                viewport()->update();
+                return;
+            }
+        }
+        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+            editAnnotationProperties();
             return;
         }
     }
     QGraphicsView::keyPressEvent(event);
+}
+
+void PlotView::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    if (spectrogramPlot != nullptr && spectrogramPlot->isAnnotationEditMode()
+        && spectrogramPlot->selectAnnotationAtViewport(event->pos().x(), event->pos().y(), false)) {
+        viewport()->update();
+        editAnnotationProperties();
+        return;
+    }
+    QGraphicsView::mouseDoubleClickEvent(event);
+}
+
+void PlotView::editAnnotationProperties()
+{
+    Annotation current;
+    if (spectrogramPlot == nullptr || !spectrogramPlot->selectedAnnotationCopy(current))
+        return;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Edit annotation"));
+    auto *form = new QFormLayout(&dialog);
+
+    auto *labelEdit = new QLineEdit(current.label, &dialog);
+    labelEdit->setMaxLength(255);
+    form->addRow(tr("Label:"), labelEdit);
+
+    auto *commentEdit = new QPlainTextEdit(current.comment, &dialog);
+    commentEdit->setTabChangesFocus(true);
+    form->addRow(tr("Comment:"), commentEdit);
+
+    auto *startEdit = new QLineEdit(QString::number(current.sampleRange.minimum), &dialog);
+    form->addRow(tr("Sample start:"), startEdit);
+
+    auto *countEdit = new QLineEdit(
+        QString::number(current.sampleRange.maximum - current.sampleRange.minimum + 1), &dialog);
+    form->addRow(tr("Sample count:"), countEdit);
+
+    auto *freqCheck = new QCheckBox(tr("Frequency bounds"), &dialog);
+    freqCheck->setChecked(current.hasFrequencyRange);
+    form->addRow(freqCheck);
+
+    auto *lowerEdit = new QLineEdit(QString::number(current.frequencyRange.minimum, 'f', 1), &dialog);
+    form->addRow(tr("Freq lower edge (Hz):"), lowerEdit);
+    auto *upperEdit = new QLineEdit(QString::number(current.frequencyRange.maximum, 'f', 1), &dialog);
+    form->addRow(tr("Freq upper edge (Hz):"), upperEdit);
+
+    auto syncFreqEnabled = [=]() {
+        lowerEdit->setEnabled(freqCheck->isChecked());
+        upperEdit->setEnabled(freqCheck->isChecked());
+    };
+    syncFreqEnabled();
+    connect(freqCheck, &QCheckBox::toggled, &dialog, syncFreqEnabled);
+
+    auto *uuidEdit = new QLineEdit(current.uuid, &dialog);
+    form->addRow(tr("UUID:"), uuidEdit);
+    auto *generatorEdit = new QLineEdit(
+        current.extras.value("core:generator").toString(), &dialog);
+    form->addRow(tr("Generator:"), generatorEdit);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    Annotation edited = current;   // keeps uuid/extras for the update path
+    edited.label = labelEdit->text();
+    edited.comment = commentEdit->toPlainText();
+
+    bool okStart = false, okCount = false;
+    qulonglong start = startEdit->text().toULongLong(&okStart);
+    qulonglong count = countEdit->text().toULongLong(&okCount);
+    if (okStart && okCount && count > 0) {
+        edited.sampleRange = { (size_t)start, (size_t)(start + count - 1) };
+        edited.hasSampleCount = true;
+    }
+
+    edited.hasFrequencyRange = freqCheck->isChecked();
+    if (edited.hasFrequencyRange) {
+        double lower = lowerEdit->text().toDouble();
+        double upper = upperEdit->text().toDouble();
+        edited.frequencyRange = { std::min(lower, upper), std::max(lower, upper) };
+    }
+
+    edited.uuid = uuidEdit->text();
+    QString generator = generatorEdit->text();
+    if (generator.isEmpty())
+        edited.extras.remove("core:generator");
+    else
+        edited.extras["core:generator"] = generator;
+
+    spectrogramPlot->updateSelectedAnnotation(edited);
+    emit annotationsChanged();
+    viewport()->update();
 }
 
 void PlotView::updateAnnotationTooltip(QMouseEvent *event)
@@ -231,6 +339,16 @@ void PlotView::contextMenuEvent(QContextMenuEvent * event)
     if (selectedPlot == spectrogramPlot && spectrogramPlot->isAnnotationEditMode()) {
         spectrogramPlot->selectAnnotationAtViewport(event->pos().x(), event->pos().y(), false);
         viewport()->update();
+
+        auto editAnnotation = new QAction("Edit annotation...", &menu);
+        connect(
+            editAnnotation, &QAction::triggered,
+            this, [=]() {
+                editAnnotationProperties();
+            }
+        );
+        editAnnotation->setEnabled(spectrogramPlot->hasSelectedAnnotation());
+        menu.addAction(editAnnotation);
 
         auto deleteAnnotation = new QAction("Delete annotation", &menu);
         connect(

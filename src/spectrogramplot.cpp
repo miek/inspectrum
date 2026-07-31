@@ -799,6 +799,28 @@ void SpectrogramPlot::clearAnnotationSelection(void)
     }
 }
 
+bool SpectrogramPlot::selectedAnnotationCopy(Annotation &out)
+{
+    if (selectedAnnotationIndex < 0
+        || selectedAnnotationIndex >= (int)inputSource->annotationList.size())
+        return false;
+    out = inputSource->annotationList[selectedAnnotationIndex];
+    return true;
+}
+
+void SpectrogramPlot::updateSelectedAnnotation(const Annotation &edited)
+{
+    if (selectedAnnotationIndex < 0
+        || selectedAnnotationIndex >= (int)inputSource->annotationList.size())
+        return;
+    // The caller passes a copy of the current annotation with edited fields, so
+    // uuid and extras (generator + extension keys) are carried through intact.
+    inputSource->annotationList[selectedAnnotationIndex] = edited;
+    inputSource->annotationsDirty = true;
+    emit annotationsChanged();
+    emit repaint();
+}
+
 bool SpectrogramPlot::selectAnnotationAtViewport(int x, int y, bool cycle)
 {
     std::vector<const AnnotationLocation *> hits;

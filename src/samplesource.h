@@ -40,6 +40,7 @@ public:
     bool hasSampleCount = true;
     bool hasFrequencyRange = true;
 
+    Annotation() = default;
     Annotation(range_t<size_t> sampleRange, range_t<double>frequencyRange, QString label,
                QString comment)
       : sampleRange(sampleRange), frequencyRange(frequencyRange), label(label),
