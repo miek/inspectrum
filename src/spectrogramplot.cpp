@@ -21,6 +21,7 @@
 
 #include <QApplication>
 #include <QCursor>
+#include <QUuid>
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QPainter>
@@ -219,11 +220,17 @@ void SpectrogramPlot::paintAnnotations(QPainter &painter, QRect &rect, range_t<s
 
         if(start <= sampleRange.maximum && end >= sampleRange.minimum) {
 
-            double frequency = a.frequencyRange.maximum - inputSource->getFrequency();
             int x = (a.sampleRange.minimum - sampleRange.minimum) / getStride();
-            int y = zero - frequency / sampleRate * rect.height();
-            int height = (a.frequencyRange.maximum - a.frequencyRange.minimum) / sampleRate * rect.height();
             int width = (a.sampleRange.maximum - a.sampleRange.minimum) / getStride();
+            int y, height;
+            if (a.hasFrequencyRange) {
+                double frequency = a.frequencyRange.maximum - inputSource->getFrequency();
+                y = zero - frequency / sampleRate * rect.height();
+                height = (a.frequencyRange.maximum - a.frequencyRange.minimum) / sampleRate * rect.height();
+            } else {
+                y = rect.y();
+                height = rect.height();
+            }
 
             const bool selected = annotationEditMode && (i == selectedAnnotationIndex);
 
@@ -240,6 +247,12 @@ void SpectrogramPlot::paintAnnotations(QPainter &painter, QRect &rect, range_t<s
 
             visibleAnnotationLocations.emplace_back(a, i, x, y, width, height);
         }
+    }
+
+    if (annotationCreating) {
+        const AnnotationRegion &r = annotationCreateRegion;
+        painter.setPen(QPen(Qt::yellow, 1, Qt::DashLine));
+        painter.drawRect(r.left, r.top, r.right - r.left, r.bottom - r.top);
     }
 
     painter.restore();
@@ -491,6 +504,30 @@ bool SpectrogramPlot::mouseEvent(QEvent::Type type, QMouseEvent *event)
             return true;
         }
 
+        if (annotationCreating) {
+            if (type == QEvent::MouseMove) {
+                int cx = clamp(mx, 0, annotationRectWidth);
+                int cy = clamp(my, annotationPixelOffsetY, annotationPixelOffsetY + annotationRectHeight);
+                annotationCreateRegion.left = std::min(annotationCreateStart.x(), cx);
+                annotationCreateRegion.right = std::max(annotationCreateStart.x(), cx);
+                annotationCreateRegion.top = std::min(annotationCreateStart.y(), cy);
+                annotationCreateRegion.bottom = std::max(annotationCreateStart.y(), cy);
+                emit repaint();
+                return true;
+            } else if (type == QEvent::MouseButtonRelease && event->button() == Qt::LeftButton) {
+                annotationCreating = false;
+                if (annotationCreateRegion.right - annotationCreateRegion.left >= 3) {
+                    createAnnotation();
+                    commitAnnotationDrag(annotationCreateRegion);
+                    inputSource->annotationsDirty = true;
+                    emit annotationsChanged();
+                }
+                emit repaint();
+                return true;
+            }
+            return true;
+        }
+
         if (type == QEvent::MouseButtonPress && event->button() == Qt::LeftButton) {
             const bool alt = event->modifiers() & Qt::AltModifier;
 
@@ -524,6 +561,11 @@ bool SpectrogramPlot::mouseEvent(QEvent::Type type, QMouseEvent *event)
             }
 
             clearAnnotationSelection();
+            annotationCreating = true;
+            annotationCreateStart = QPoint(mx, my);
+            annotationCreateRegion.left = annotationCreateRegion.right = mx;
+            annotationCreateRegion.top = annotationCreateRegion.bottom = my;
+            return true;
         } else if (type == QEvent::MouseMove) {
             AnnotationRegion region;
             AnnotationRegion::Handle h = AnnotationRegion::None;
@@ -609,6 +651,17 @@ void SpectrogramPlot::commitAnnotationDrag(const AnnotationRegion &region)
         a.frequencyRange = { std::min(fTop, fBottom), std::max(fTop, fBottom) };
         a.hasFrequencyRange = true;
     }
+}
+
+int SpectrogramPlot::createAnnotation()
+{
+    Annotation a(range_t<size_t>{0, 0}, range_t<double>{0, 0}, "", "");
+    a.uuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    a.extras = QJsonObject{ {"core:generator", QStringLiteral("inspectrum")} };
+    a.hasFrequencyRange = false;
+    inputSource->annotationList.push_back(a);
+    selectedAnnotationIndex = (int)inputSource->annotationList.size() - 1;
+    return selectedAnnotationIndex;
 }
 
 void SpectrogramPlot::leaveEvent()

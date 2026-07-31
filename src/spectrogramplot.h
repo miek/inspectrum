@@ -181,6 +181,10 @@ private:
     bool annotationCursorOverriden = false;
     Qt::CursorShape annotationCursorShape = Qt::ArrowCursor;
 
+    bool annotationCreating = false;
+    QPoint annotationCreateStart;            // viewport pixel at press
+    AnnotationRegion annotationCreateRegion; // live rubber-band, viewport pixels
+
     Tuner tuner;
     std::shared_ptr<TunerTransform> tunerTransform;
 
@@ -198,6 +202,7 @@ private:
     bool selectedAnnotationRegion(AnnotationRegion &region);
     void updateAnnotationHoverCursor(AnnotationRegion::Handle handle);
     void commitAnnotationDrag(const AnnotationRegion &region);
+    int createAnnotation();
 };
 
 class AnnotationLocation

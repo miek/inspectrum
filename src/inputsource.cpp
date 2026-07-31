@@ -590,7 +590,9 @@ void InputSource::saveMetaData(const QString &filename)
             obj.remove("core:sample_count");
         }
 
-        if (annotation.hasFrequencyRange) {
+        const double bandwidth = annotation.frequencyRange.maximum - annotation.frequencyRange.minimum;
+        const bool fullBand = sampleRate > 0.0 && bandwidth >= sampleRate * (1.0 - 1e-6);
+        if (annotation.hasFrequencyRange && !fullBand) {
             obj["core:freq_lower_edge"] = annotation.frequencyRange.minimum;
             obj["core:freq_upper_edge"] = annotation.frequencyRange.maximum;
         } else {
