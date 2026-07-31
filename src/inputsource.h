@@ -22,6 +22,8 @@
 
 #include <complex>
 #include <QFile>
+#include <QJsonObject>
+#include <QString>
 #include "samplesource.h"
 
 class SampleAdapter {
@@ -42,6 +44,13 @@ private:
     std::string _fmt;
     bool _realSignal = false;
 
+    // Full SigMF root retained from readMetaData so the writer can round-trip
+    // every field it does not manage itself.
+    QJsonObject metadata;
+    QString metaFilename;
+    QString dataFilename;
+    QString datatype;
+
     QJsonObject readMetaData(const QString &filename);
 
 public:
@@ -49,6 +58,11 @@ public:
     ~InputSource();
     void cleanup();
     void openFile(const char *filename);
+    void saveMetaData(const QString &filename);
+    bool hasMetaData() const { return !metadata.isEmpty(); }
+    bool canSaveMetaData() const { return !dataFilename.isEmpty(); }
+    QString metaDataFilename() const { return metaFilename; }
+    QString suggestedMetaFilename() const;
     std::unique_ptr<std::complex<float>[]> getSamples(size_t start, size_t length);
     size_t count() {
         return sampleCount;

@@ -26,6 +26,7 @@
 #include "util.h"
 #include <QString>
 #include <QObject>
+#include <QJsonObject>
 
 class Annotation
 {
@@ -34,6 +35,10 @@ public:
     range_t<double> frequencyRange;
     QString label;
     QString comment;
+    QString uuid;
+    QJsonObject extras;
+    bool hasSampleCount = true;
+    bool hasFrequencyRange = true;
 
     Annotation(range_t<size_t> sampleRange, range_t<double>frequencyRange, QString label,
                QString comment)

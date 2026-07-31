@@ -32,9 +32,6 @@ SpectrogramControls::SpectrogramControls(const QString & title, QWidget * parent
     widget = new QWidget(this);
     layout = new QFormLayout(widget);
 
-    fileOpenButton = new QPushButton("Open file...", widget);
-    layout->addRow(fileOpenButton);
-
     sampleRate = new QLineEdit();
     auto double_validator = new QDoubleValidator(this);
     double_validator->setBottom(0.0);
@@ -112,7 +109,7 @@ SpectrogramControls::SpectrogramControls(const QString & title, QWidget * parent
     annosCheckBox = new QCheckBox(widget);
     layout->addRow(new QLabel(tr("Display Annotations:")), annosCheckBox);
     commentsCheckBox = new QCheckBox(widget);
-    layout->addRow(new QLabel(tr("Display annotation comments tooltips:")), commentsCheckBox);
+    layout->addRow(new QLabel(tr("Display tooltips:")), commentsCheckBox);
 
     widget->setLayout(layout);
     setWidget(widget);
@@ -120,7 +117,6 @@ SpectrogramControls::SpectrogramControls(const QString & title, QWidget * parent
     connect(fftSizeSlider, &QSlider::valueChanged, this, &SpectrogramControls::fftSizeChanged);
     connect(zoomLevelSlider, &QSlider::valueChanged, this, &SpectrogramControls::zoomLevelChanged);
     connect(freqZoomLevelSlider, &QSlider::valueChanged, this, &SpectrogramControls::freqZoomLevelChanged);
-    connect(fileOpenButton, &QPushButton::clicked, this, &SpectrogramControls::fileOpenButtonClicked);
     connect(cursorsCheckBox, &QCheckBox::stateChanged, this, &SpectrogramControls::cursorsStateChanged);
     connect(powerMinSlider, &QSlider::valueChanged, this, &SpectrogramControls::powerMinChanged);
     connect(powerMaxSlider, &QSlider::valueChanged, this, &SpectrogramControls::powerMaxChanged);

@@ -40,6 +40,7 @@ public slots:
     void setCenterFrequency(QString frequency);
     void setCenterFrequency(double frequency);
     void setFormat(QString fmt);
+    void saveSigMFMetaData();
     void invalidateEvent() override;
 
 protected:

@@ -45,6 +45,7 @@ public slots:
     void zoomIn();
     void zoomOut();
     void enableAnnotations(bool enabled);
+    void fileOpenButtonClicked();
 
 private slots:
     void fftSizeChanged(int value);
@@ -52,7 +53,6 @@ private slots:
     void freqZoomLevelChanged(int value);
     void powerMinChanged(int value);
     void powerMaxChanged(int value);
-    void fileOpenButtonClicked();
     void cursorsStateChanged(int state);
 
 private:
@@ -62,7 +62,6 @@ private:
     void fftOrZoomChanged(void);
 
 public:
-    QPushButton *fileOpenButton;
     QLineEdit *sampleRate;
     QLineEdit *centerFrequency;
     QSlider *fftSizeSlider;

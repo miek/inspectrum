@@ -48,6 +48,14 @@ MainWindow::MainWindow()
     addDockWidget(Qt::RightDockWidgetArea, burstDock);
     burstDock->hide();
 
+    QMenu *fileMenu = menuBar()->addMenu(tr("&File"));
+    QAction *openAction = fileMenu->addAction(tr("&Open..."));
+    openAction->setShortcut(QKeySequence::Open);
+    connect(openAction, &QAction::triggered, dock, &SpectrogramControls::fileOpenButtonClicked);
+    QAction *saveSigMFAction = fileMenu->addAction(tr("&Save SigMF metadata..."));
+    saveSigMFAction->setShortcut(QKeySequence::Save);
+    connect(saveSigMFAction, &QAction::triggered, this, &MainWindow::saveSigMFMetaData);
+
     QFont statusFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     statusBar()->setFont(statusFont);
  
@@ -219,6 +227,29 @@ void MainWindow::setCenterFrequency(double frequency)
 void MainWindow::setFormat(QString fmt)
 {
     input->setFormat(fmt.toUtf8().constData());
+}
+
+void MainWindow::saveSigMFMetaData()
+{
+    if (!input->canSaveMetaData()) {
+        QMessageBox::information(this, tr("Save SigMF metadata"),
+            tr("Open a file first."));
+        return;
+    }
+
+    QString path = QFileDialog::getSaveFileName(this, tr("Save SigMF metadata"),
+        input->suggestedMetaFilename(), tr("SigMF metadata (*.sigmf-meta)"));
+    if (path.isEmpty())
+        return;
+
+    try {
+        input->saveMetaData(path);
+        statusBar()->showMessage(tr("Saved SigMF metadata to %1").arg(path), 5000);
+    }
+    catch (const std::exception &ex) {
+        QMessageBox::critical(this, tr("Save SigMF metadata"),
+            QString("%1: %2").arg(path).arg(ex.what()));
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
