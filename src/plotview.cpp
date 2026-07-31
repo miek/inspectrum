@@ -32,6 +32,7 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QImage>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
@@ -163,6 +164,21 @@ void PlotView::mouseReleaseEvent(QMouseEvent *event)
     QGraphicsView::mouseReleaseEvent(event);
 }
 
+void PlotView::keyPressEvent(QKeyEvent *event)
+{
+    if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)
+        && spectrogramPlot != nullptr
+        && spectrogramPlot->isAnnotationEditMode()
+        && spectrogramPlot->hasSelectedAnnotation()) {
+        if (spectrogramPlot->deleteSelectedAnnotation()) {
+            emit annotationsChanged();
+            viewport()->update();
+            return;
+        }
+    }
+    QGraphicsView::keyPressEvent(event);
+}
+
 void PlotView::updateAnnotationTooltip(QMouseEvent *event)
 {
     // If there are any mouse buttons pressed, we assume
@@ -204,6 +220,27 @@ void PlotView::contextMenuEvent(QContextMenuEvent * event)
     }
     if (selectedPlot == nullptr)
         return;
+
+    // In annotation edit mode, right-clicking selects the annotation under the
+    // cursor and offers to delete it.
+    if (selectedPlot == spectrogramPlot && spectrogramPlot->isAnnotationEditMode()) {
+        spectrogramPlot->selectAnnotationAtViewport(event->pos().x(), event->pos().y(), false);
+        viewport()->update();
+
+        auto deleteAnnotation = new QAction("Delete annotation", &menu);
+        connect(
+            deleteAnnotation, &QAction::triggered,
+            this, [=]() {
+                if (spectrogramPlot->deleteSelectedAnnotation()) {
+                    emit annotationsChanged();
+                    updateView(false);
+                }
+            }
+        );
+        deleteAnnotation->setEnabled(spectrogramPlot->hasSelectedAnnotation());
+        menu.addAction(deleteAnnotation);
+        menu.addSeparator();
+    }
 
     // Add actions to add derived plots
     // that are compatible with selectedPlot's output
@@ -925,6 +962,14 @@ void PlotView::enableAnnotations(bool enabled)
 {
     if (spectrogramPlot != nullptr)
         spectrogramPlot->enableAnnotations(enabled);
+
+    viewport()->update();
+}
+
+void PlotView::enableAnnotationEditMode(bool enabled)
+{
+    if (spectrogramPlot != nullptr)
+        spectrogramPlot->setAnnotationEditMode(enabled);
 
     viewport()->update();
 }

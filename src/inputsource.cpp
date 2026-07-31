@@ -639,6 +639,7 @@ void InputSource::saveMetaData(const QString &filename)
 
     metadata = root;
     metaFilename = filename;
+    annotationsDirty = false;
 }
 
 void InputSource::setSampleRate(double rate)

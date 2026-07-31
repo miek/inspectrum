@@ -78,4 +78,5 @@ public:
     QCheckBox *scalesCheckBox;
     QCheckBox *annosCheckBox;
     QCheckBox *commentsCheckBox;
+    QCheckBox *annoEditCheckBox;
 };

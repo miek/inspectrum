@@ -47,8 +47,12 @@ protected:
     void closeEvent(QCloseEvent *event) override;
 
 private:
+    void updateWindowTitle();
+
     SpectrogramControls *dock;
     BurstDock *burstDock;
     PlotView *plots;
     InputSource *input;
+    QString currentFileName;
+    bool unsavedAnnotations = false;
 };

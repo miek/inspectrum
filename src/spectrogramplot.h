@@ -75,6 +75,12 @@ public:
     void enableScales(bool enabled);
     void enableAnnotations(bool enabled);
     bool isAnnotationsEnabled();
+    void setAnnotationEditMode(bool enabled);
+    bool isAnnotationEditMode();
+    bool hasSelectedAnnotation();
+    bool deleteSelectedAnnotation();
+    void clearAnnotationSelection();
+    bool selectAnnotationAtViewport(int x, int y, bool cycle);
     QString *mouseAnnotationComment(const QMouseEvent *event);
 
     bool getMouseFrequencyPower(int localY, size_t sample, double &frequency, float &power);
@@ -107,6 +113,9 @@ private:
     double sampleRate;
     bool frequencyScaleEnabled;
     bool sigmfAnnotationsEnabled;
+    bool annotationEditMode = false;
+    int selectedAnnotationIndex = -1;
+    int annotationPixelOffsetY = 0;
 
     Tuner tuner;
     std::shared_ptr<TunerTransform> tunerTransform;
@@ -121,19 +130,29 @@ private:
     int linesPerTile();
     void paintFrequencyScale(QPainter &painter, QRect &rect);
     void paintAnnotations(QPainter &painter, QRect &rect, range_t<size_t> sampleRange);
+    void paintAnnotationHandles(QPainter &painter, int x, int y, int width, int height);
 };
 
 class AnnotationLocation
 {
 public:
     Annotation annotation;
+    // Index of this annotation in inputSource->annotationList.
+    size_t index;
 
-    AnnotationLocation(Annotation annotation, int x, int y, int width, int height)
-        : annotation(annotation), x(x), y(y), width(width), height(height) {}
+    AnnotationLocation(Annotation annotation, size_t index, int x, int y, int width, int height)
+        : annotation(annotation), index(index), x(x), y(y), width(width), height(height) {}
 
     bool isInside(int pos_x, int pos_y) {
-        return (x <= pos_x) && (pos_x <= x + width)
-            && (y <= pos_y) && (pos_y <= y + height);
+        // Give a few pixels of tolerance so thin (e.g. time-only) boxes and
+        // edges are still clickable.
+        const int m = 3;
+        return (x - m <= pos_x) && (pos_x <= x + width + m)
+            && (y - m <= pos_y) && (pos_y <= y + height + m);
+    }
+
+    long area() const {
+        return (long)width * (long)height;
     }
 
 private:

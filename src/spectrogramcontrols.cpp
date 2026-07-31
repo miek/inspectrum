@@ -110,6 +110,8 @@ SpectrogramControls::SpectrogramControls(const QString & title, QWidget * parent
     layout->addRow(new QLabel(tr("Display Annotations:")), annosCheckBox);
     commentsCheckBox = new QCheckBox(widget);
     layout->addRow(new QLabel(tr("Display tooltips:")), commentsCheckBox);
+    annoEditCheckBox = new QCheckBox(widget);
+    layout->addRow(new QLabel(tr("Edit annotations:")), annoEditCheckBox);
 
     widget->setLayout(layout);
     setWidget(widget);
@@ -146,6 +148,7 @@ void SpectrogramControls::setDefaults()
 
     annosCheckBox->setCheckState(Qt::Checked);
     commentsCheckBox->setCheckState(Qt::Checked);
+    annoEditCheckBox->setCheckState(Qt::Unchecked);
 
     // Try to set the sample rate from the last-used value
     QSettings settings;
@@ -257,6 +260,9 @@ void SpectrogramControls::zoomOut()
 }
 
 void SpectrogramControls::enableAnnotations(bool enabled) {
-    // disable annotation comments checkbox when annotations are disabled
+    // disable annotation comments/edit checkboxes when annotations are disabled
     commentsCheckBox->setEnabled(enabled);
+    annoEditCheckBox->setEnabled(enabled);
+    if (!enabled)
+        annoEditCheckBox->setChecked(false);
 }

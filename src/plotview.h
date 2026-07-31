@@ -45,12 +45,14 @@ signals:
     void statusMessage(const QString &message);
     void setSymbolCount(int symbols);
     void detectBurstsRequested();
+    void annotationsChanged();
 
 public slots:
     void cursorsMoved();
     void enableCursors(bool enabled);
     void enableScales(bool enabled);
     void enableAnnotations(bool enabled);
+    void enableAnnotationEditMode(bool enabled);
     void enableAnnotationCommentsTooltips(bool enabled);
     void invalidateEvent() override;
     void repaint();
@@ -65,6 +67,7 @@ public slots:
 protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
     void contextMenuEvent(QContextMenuEvent * event) override;
     void paintEvent(QPaintEvent *event) override;
     void resizeEvent(QResizeEvent * event) override;

@@ -61,6 +61,7 @@ public:
     virtual double rate() = 0;
     virtual float relativeBandwidth() = 0;
     std::vector<Annotation> annotationList;
+    bool annotationsDirty = false;
     std::type_index sampleType() override;
     virtual bool realSignal() { return false; };
     double getFrequency();

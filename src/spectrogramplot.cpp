@@ -188,6 +188,7 @@ void SpectrogramPlot::paintAnnotations(QPainter &painter, QRect &rect, range_t<s
 {
     // Pixel (from the top) at which 0 Hz sits
     int zero = rect.y() + rect.height() / 2;
+    annotationPixelOffsetY = rect.y();
 
     painter.save();
     QPen pen(Qt::white, 1, Qt::SolidLine);
@@ -219,14 +220,41 @@ void SpectrogramPlot::paintAnnotations(QPainter &painter, QRect &rect, range_t<s
             int height = (a.frequencyRange.maximum - a.frequencyRange.minimum) / sampleRate * rect.height();
             int width = (a.sampleRange.maximum - a.sampleRange.minimum) / getStride();
 
+            const bool selected = annotationEditMode && (i == selectedAnnotationIndex);
+
             // Draw the label 2 pixels above the box
             painter.drawText(x, y - 2, a.label);
-            painter.drawRect(x, y, width, height);
+            if (selected) {
+                painter.setPen(QPen(Qt::yellow, 2, Qt::SolidLine));
+                painter.drawRect(x, y, width, height);
+                paintAnnotationHandles(painter, x, y, width, height);
+                painter.setPen(pen);
+            } else {
+                painter.drawRect(x, y, width, height);
+            }
 
-            visibleAnnotationLocations.emplace_back(a, x, y, width, height);
+            visibleAnnotationLocations.emplace_back(a, i, x, y, width, height);
         }
     }
 
+    painter.restore();
+}
+
+void SpectrogramPlot::paintAnnotationHandles(QPainter &painter, int x, int y, int width, int height)
+{
+    const int s = 3;
+    const int xs[3] = {x, x + width / 2, x + width};
+    const int ys[3] = {y, y + height / 2, y + height};
+    painter.save();
+    painter.setBrush(Qt::yellow);
+    painter.setPen(Qt::NoPen);
+    for (int iy = 0; iy < 3; iy++) {
+        for (int ix = 0; ix < 3; ix++) {
+            if (ix == 1 && iy == 1)
+                continue; // skip centre
+            painter.drawRect(xs[ix] - s, ys[iy] - s, 2 * s, 2 * s);
+        }
+    }
     painter.restore();
 }
 
@@ -409,6 +437,18 @@ int SpectrogramPlot::linesPerTile()
 
 bool SpectrogramPlot::mouseEvent(QEvent::Type type, QMouseEvent *event)
 {
+    // Annotation selection takes priority over the tuner while edit mode is on.
+    if (annotationEditMode && sigmfAnnotationsEnabled
+        && type == QEvent::MouseButtonPress && event->button() == Qt::LeftButton) {
+        int mx = event->pos().x();
+        int my = event->pos().y() + annotationPixelOffsetY;
+
+        if (selectAnnotationAtViewport(mx, my, event->modifiers() & Qt::AltModifier))
+            return true;
+
+        clearAnnotationSelection();
+    }
+
     if (tunerEnabled())
         return tuner.mouseEvent(type, event);
 
@@ -504,6 +544,75 @@ void SpectrogramPlot::enableAnnotations(bool enabled)
 bool SpectrogramPlot::isAnnotationsEnabled(void)
 {
     return sigmfAnnotationsEnabled;
+}
+
+void SpectrogramPlot::setAnnotationEditMode(bool enabled)
+{
+    annotationEditMode = enabled;
+    if (!enabled)
+        selectedAnnotationIndex = -1;
+    emit repaint();
+}
+
+bool SpectrogramPlot::isAnnotationEditMode(void)
+{
+    return annotationEditMode;
+}
+
+bool SpectrogramPlot::hasSelectedAnnotation(void)
+{
+    return selectedAnnotationIndex >= 0
+        && selectedAnnotationIndex < (int)inputSource->annotationList.size();
+}
+
+bool SpectrogramPlot::deleteSelectedAnnotation(void)
+{
+    if (!hasSelectedAnnotation())
+        return false;
+
+    auto &list = inputSource->annotationList;
+    list.erase(list.begin() + selectedAnnotationIndex);
+    selectedAnnotationIndex = -1;
+    inputSource->annotationsDirty = true;
+    emit repaint();
+    return true;
+}
+
+void SpectrogramPlot::clearAnnotationSelection(void)
+{
+    if (selectedAnnotationIndex != -1) {
+        selectedAnnotationIndex = -1;
+        emit repaint();
+    }
+}
+
+bool SpectrogramPlot::selectAnnotationAtViewport(int x, int y, bool cycle)
+{
+    std::vector<const AnnotationLocation *> hits;
+    for (auto &loc : visibleAnnotationLocations)
+        if (loc.isInside(x, y))
+            hits.push_back(&loc);
+
+    if (hits.empty())
+        return false;
+
+    std::sort(hits.begin(), hits.end(),
+        [](const AnnotationLocation *a, const AnnotationLocation *b) {
+            return a->area() < b->area();
+        });
+
+    size_t chosen = hits.front()->index;
+    if (cycle) {
+        for (size_t k = 0; k < hits.size(); k++) {
+            if ((int)hits[k]->index == selectedAnnotationIndex) {
+                chosen = hits[(k + 1) % hits.size()]->index;
+                break;
+            }
+        }
+    }
+    selectedAnnotationIndex = (int)chosen;
+    emit repaint();
+    return true;
 }
 
 bool SpectrogramPlot::tunerEnabled()

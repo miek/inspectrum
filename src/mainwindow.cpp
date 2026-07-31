@@ -71,6 +71,7 @@ MainWindow::MainWindow()
     connect(dock->scalesCheckBox, &QCheckBox::stateChanged, plots, &PlotView::enableScales);
     connect(dock->annosCheckBox, &QCheckBox::stateChanged, plots, &PlotView::enableAnnotations);
     connect(dock->annosCheckBox, &QCheckBox::stateChanged, dock, &SpectrogramControls::enableAnnotations);
+    connect(dock->annoEditCheckBox, &QCheckBox::stateChanged, plots, &PlotView::enableAnnotationEditMode);
     connect(dock->commentsCheckBox, &QCheckBox::stateChanged, plots, &PlotView::enableAnnotationCommentsTooltips);
     connect(dock->cursorSymbolsSpinBox, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged), plots, &PlotView::setCursorSegments);
 
@@ -92,6 +93,10 @@ MainWindow::MainWindow()
         burstDock->show();
         burstDock->raise();
     });
+    connect(plots, &PlotView::annotationsChanged, this, [this]() {
+        unsavedAnnotations = true;
+        updateWindowTitle();
+    });
     connect(plots, &PlotView::statusMessage, this, [this](const QString &message) {
         if (message.isEmpty())
             statusBar()->clearMessage();
@@ -111,8 +116,9 @@ MainWindow::MainWindow()
 
 void MainWindow::openFile(QString fileName)
 {
-    QString title="%1: %2";
-    this->setWindowTitle(title.arg(QApplication::applicationName(),fileName.section('/',-1,-1)));
+    currentFileName = fileName.section('/', -1, -1);
+    unsavedAnnotations = false;
+    updateWindowTitle();
 
     burstDock->clearBursts();
 
@@ -244,12 +250,24 @@ void MainWindow::saveSigMFMetaData()
 
     try {
         input->saveMetaData(path);
+        unsavedAnnotations = false;
+        updateWindowTitle();
         statusBar()->showMessage(tr("Saved SigMF metadata to %1").arg(path), 5000);
     }
     catch (const std::exception &ex) {
         QMessageBox::critical(this, tr("Save SigMF metadata"),
             QString("%1: %2").arg(path).arg(ex.what()));
     }
+}
+
+void MainWindow::updateWindowTitle()
+{
+    QString title = QApplication::applicationName();
+    if (!currentFileName.isEmpty())
+        title += ": " + currentFileName;
+    if (unsavedAnnotations)
+        title += " *";
+    setWindowTitle(title);
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
